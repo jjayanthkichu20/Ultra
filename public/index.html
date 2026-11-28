@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ULTRON – Personal AI System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#070b16; --panel:#0e1527; --panel2:#131c33; --line:#1f2c4d;
+  --ember:#ff7a1a; --arc:#3fb8ff; --text:#e8edf7; --muted:#93a0bd; --ok:#3ddc97; --bad:#ff6b6b;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  background:radial-gradient(1200px 600px at 80% -10%,#14213f 0%,var(--bg) 60%);
+  color:var(--text);
+  font-family:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px;
+  line-height:1.5;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
+.app{
+  display:grid;
+  grid-template-columns:340px 1fr;
+  gap:16px;
+  max-width:1240px;
+  margin:0 auto;
+  padding:16px;
+  height:100%;
+  padding-top:max(16px,env(safe-area-inset-top));
+  padding-bottom:max(16px,env(safe-area-inset-bottom));
+}
+.side,.chat{background:var(--panel);border:1px solid var(--line);border-radius:18px;min-height:0}
+.side{display:flex;flex-direction:column;padding:18px;gap:14px;overflow:auto}
+.chat{display:flex;flex-direction:column;overflow:hidden}
+
+/* Orb */
+.orbwrap{display:grid;place-items:center;padding:4px 0 0}
+.orb{position:relative;width:150px;height:150px}
+.ring{position:absolute;inset:0;border-radius:50%;border:2px dashed var(--arc);opacity:.7;animation:spin 18s linear infinite}
+.ring.r2{inset:14px;border:2px solid var(--ember);border-left-color:transparent;border-right-color:transparent;animation-duration:9s;animation-direction:reverse}
+.ring.r3{inset:30px;border:3px dotted var(--arc);opacity:.5;animation-duration:26s}
+.core{
+  position:absolute;inset:52px;border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,#ffd0a0 25%,var(--ember) 60%,#c2410c 100%);
+  box-shadow:0 0 36px 8px rgba(255,122,26,.55);
+  animation:beat 3s ease-in-out infinite;
+}
+.orb.think .core{animation-duration:.8s}
+.orb.think .ring{animation-duration:4s}
+.orb.speak .core{animation-duration:.45s;box-shadow:0 0 54px 12px rgba(255,122,26,.8)}
+.orb.listen .core{
+  background:radial-gradient(circle,#fff 0%,#bfe7ff 25%,var(--arc) 60%,#0369a1 100%);
+  box-shadow:0 0 46px 10px rgba(63,184,255,.7);
+  animation-duration:.9s;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){.ring,.core{animation:none!important}}
+
+h1{margin:0;font-size:21px;text-align:center;letter-spacing:.04em}
+.status{text-align:center;color:var(--muted);font-size:13px;min-height:20px}
+.sys-pill{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:12px;color:var(--muted);background:var(--panel2);
+  border:1px solid var(--line);border-radius:999px;padding:5px 10px;
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.warn{background:var(--ember)}
+.dot.bad{background:var(--bad)}
+
+/* Sidebar Tabs */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tab{
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:7px 8px;font-size:13px;cursor:pointer;color:var(--muted);text-align:center;
+}
+.tab.active{color:var(--text);border-color:var(--arc);background:#0f2a44}
+.panel-sec{display:none;flex-direction:column;gap:8px}
+.panel-sec.active{display:flex}
+
+.row{display:flex;gap:8px;align-items:center}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.list li{
+  display:flex;align-items:flex-start;gap:8px;
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:8px 10px;font-size:14px;
+}
+.list li .main{flex:1;min-width:0;word-break:break-word}
+.list li.done .main{text-decoration:line-through;color:var(--muted)}
+.list li.empty-item{color:var(--muted);justify-content:center;font-size:13px}
+.note-title{font-weight:700;display:block;font-size:13px;color:var(--arc)}
+.note-body{display:block;color:var(--muted);font-size:13px;margin-top:2px;white-space:pre-wrap}
+
+input[type=text],input[type=password],select,textarea{
+  width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;
+}
+textarea{resize:vertical;min-height:68px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--arc)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.go{background:var(--ember);border-color:var(--ember);color:#1a0b00;font-weight:700}
+.btn.go:hover{filter:brightness(1.08)}
+.btn.icon{padding:8px 11px;font-size:14px}
+.btn[aria-pressed=true]{border-color:var(--arc);background:#0f2a44}
+.x{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 6px;line-height:1}
+.x:hover{color:var(--bad)}
+
+/* Chat */
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar-left{display:flex;align-items:center;gap:10px;min-width:0}
+.bar b{font-size:15px}
+.session-sel{width:auto;max-width:190px;padding:6px 10px;font-size:13px}
+.log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:min(680px,90%);padding:11px 14px;border-radius:14px;border:1px solid var(--line);word-break:break-word}
+.msg.u{align-self:flex-end;background:#0f2a44;border-color:#1b4a76}
+.msg.a{align-self:flex-start;background:var(--panel2)}
+.msg.err{align-self:flex-start;border-color:var(--bad);color:#ffd0d0;background:#2a1216}
+.msg code{background:#0a1020;border-radius:6px;padding:1px 5px;font-family:ui-monospace,Consolas,monospace;font-size:.9em}
+.msg pre{background:#0a1020;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow:auto;margin:8px 0}
+.msg pre code{background:none;padding:0}
+.msg ul{margin:6px 0;padding-left:20px}
+.msg a{color:var(--arc)}
+.tool-badge{
+  display:inline-block;margin-top:8px;margin-right:6px;
+  font-size:12px;color:var(--ok);background:#0c261f;border:1px solid #1b5241;
+  border-radius:999px;padding:2px 8px;
+}
+.retry-row{margin-top:8px}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:460px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.composer input{flex:1}
+
+dialog{
+  background:var(--panel);color:var(--text);border:1px solid var(--line);
+  border-radius:18px;padding:22px;width:min(540px,94vw);max-height:90vh;overflow:auto;
+}
+dialog::backdrop{background:rgba(2,5,12,.75)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--muted)}
+dialog .hint{font-size:12px;color:var(--muted);margin:5px 0 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.switch{display:flex;align-items:center;gap:10px;margin-top:12px}
+.switch input{width:18px;height:18px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+pre.snippet{
+  background:#090e1b;border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;overflow:auto;font-size:12px;line-height:1.45;margin:6px 0 12px;
+}
+
+@media (max-width:860px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100%}
+  .orb{width:110px;height:110px}.core{inset:38px}.ring.r2{inset:10px}.ring.r3{inset:20px}
+  .chat{min-height:70vh}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="orbwrap">
+      <div class="orb" id="orb" aria-hidden="true">
+        <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
+      </div>
+    </div>
+    <div>
+      <h1>ULTRON</h1>
+      <div class="status" id="status" role="status" aria-live="polite">Connecting…</div>
+    </div>
+    <div class="sys-pill" id="sysPill" title="Local system status">
+      <span class="dot" id="sysDot"></span>
+      <span id="sysText">Checking system…</span>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab active" type="button" data-tab="tasks" role="tab" aria-selected="true">Tasks (<span id="taskCount">0</span>)</button>
+      <button class="tab" type="button" data-tab="memory" role="tab" aria-selected="false">Memory (<span id="memCount">0</span>)</button>
+      <button class="tab" type="button" data-tab="notes" role="tab" aria-selected="false">Notes (<span id="noteCount">0</span>)</button>
+    </div>
+
+    <section class="panel-sec active" id="tab-tasks">
+      <div class="row">
+        <input type="text" id="taskIn" placeholder="Add a personal task…" aria-label="New task">
+        <button class="btn" id="taskAdd" type="button">Add</button>
+      </div>
+      <ul class="list" id="tasks"></ul>
+    </section>
+
+    <section class="panel-sec" id="tab-memory">
+      <div class="row">
+        <input type="text" id="memIn" placeholder="Save a personal fact…" aria-label="New memory">
+        <button class="btn" id="memAdd" type="button">Save</button>
+      </div>
+      <ul class="list" id="facts"></ul>
+      <p class="hint" style="font-size:12px;color:var(--muted);margin:0">Tip: You can also say “remember: …” or just tell Ultron in chat.</p>
+    </section>
+
+    <section class="panel-sec" id="tab-notes">
+      <input type="text" id="noteTitleIn" placeholder="Note title…" aria-label="Note title">
+      <textarea id="noteBodyIn" placeholder="Write a quick personal note…" aria-label="Note content"></textarea>
+      <button class="btn" id="noteAdd" type="button">Save note</button>
+      <ul class="list" id="notes"></ul>
+    </section>
+  </aside>
+
+  <main class="chat">
+    <div class="bar">
+      <div class="bar-left">
+        <b id="who">Chat with Ultron</b>
+        <select id="sessionSel" class="session-sel" aria-label="Conversation session"></select>
+      </div>
+      <div class="row">
+        <button class="btn icon" id="voiceBtn" type="button" aria-pressed="true" title="Speak replies aloud">Voice on</button>
+        <button class="btn icon" id="newBtn" type="button" title="Start a new chat">New chat</button>
+        <button class="btn icon" id="apiBtn" type="button" title="View local API endpoints">API</button>
+        <button class="btn icon" id="setBtn" type="button">Settings</button>
+      </div>
+    </div>
+
+    <div class="log" id="log" aria-live="polite"></div>
+
+    <form class="composer" id="form">
+      <button type="button" class="btn icon" id="micBtn" aria-pressed="false" title="Talk to Ultron" aria-label="Talk to Ultron">Mic</button>
+      <input type="text" id="input" placeholder="Ask Ultron anything…" autocomplete="off" aria-label="Message">
+      <button class="btn go" id="sendBtn" type="submit">Send</button>
+    </form>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-head">
+    <h2 style="margin:0">Personalize Ultron</h2>
+    <button class="x" id="dlgClose" type="button" aria-label="Close settings">✕</button>
+  </div>
+  <p class="hint">Stored locally in your Ultron system folder (<code>data/store.json</code>).</p>
+
+  <label for="key">Gemini API key <span id="keyStatus" style="color:var(--arc)"></span></label>
+  <input type="password" id="key" placeholder="Leave blank to keep existing key or use .env GEMINI_API_KEY" autocomplete="off">
+  <p class="hint">Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--arc)">aistudio.google.com/apikey</a>. Never commit it to Git.</p>
+
+  <div class="grid2">
+    <div>
+      <label for="model">Gemini Model</label>
+      <input type="text" id="model" list="modelPresets" placeholder="gemini-3.8-flash">
+      <datalist id="modelPresets">
+        <option value="gemini-3.8-flash"></option>
+        <option value="gemini-4-argon"></option>
+        <option value="gemini-3.5-flash-lite"></option>
+      </datalist>
+    </div>
+    <div>
+      <label for="lang">Voice language</label>
+      <select id="lang">
+        <option value="en-IN">English (India)</option>
+        <option value="en-US">English (US)</option>
+        <option value="en-GB">English (UK)</option>
+        <option value="hi-IN">Hindi</option>
+        <option value="te-IN">Telugu</option>
+        <option value="ta-IN">Tamil</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <label for="name">Your name</label>
+      <input type="text" id="name" placeholder="e.g. Jayanth">
+    </div>
+    <div>
+      <label for="nickname">What Ultron calls you</label>
+      <input type="text" id="nickname" placeholder="e.g. Boss / Jay">
+    </div>
+  </div>
+
+  <label for="role">Your role / work</label>
+  <input type="text" id="role" placeholder="e.g. Developer, Student, Creator">
+
+  <label for="goals">Your personal goals & focus</label>
+  <input type="text" id="goals" placeholder="e.g. Daily productivity, coding projects, fitness, content">
+
+  <label for="persona">Ultron persona & tone</label>
+  <textarea id="persona" placeholder="Warm, sharp, proactive personal AI assistant..."></textarea>
+
+  <label for="customInstructions">Extra personal instructions</label>
+  <textarea id="customInstructions" placeholder="e.g. Keep answers bullet-pointed, remind me of deadlines, speak in Hinglish when I do."></textarea>
+
+  <label for="apiTokenIn">Optional Local API Token (only needed if <code>ULTRON_API_TOKEN</code> is set in <code>.env</code>)</label>
+  <input type="password" id="apiTokenIn" placeholder="Leave blank unless server requires a token" autocomplete="off">
+
+  <div class="switch">
+    <input type="checkbox" id="memOn">
+    <label for="memOn" style="margin:0;color:var(--text)">Long-term memory enabled</label>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="wipe" type="button" style="color:var(--bad)">Erase all data</button>
+    <button class="btn" id="cancelDlg" type="button">Cancel</button>
+    <button class="btn go" id="save" type="button">Save settings</button>
+  </div>
+</dialog>
+
+<dialog id="apiDlg">
+  <div class="dlg-head">
+    <h2 style="margin:0">Connect via Ultron REST API</h2>
+    <button class="x" id="apiClose" type="button" aria-label="Close API dialog">✕</button>
+  </div>
+  <p class="hint">Connect scripts, apps, Shortcuts, or custom tools to your personal Ultron backend.</p>
+  <div id="apiSnippets"></div>
+  <div class="actions">
+    <button class="btn go" id="apiDone" type="button">Done</button>
+  </div>
+</dialog>
+
+<script>
+(function(){
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+const memStore = {};
+const ls = {
+  get(k, fallback) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed === null || parsed === undefined ? fallback : parsed;
+    } catch {
+      return k in memStore ? memStore[k] : fallback;
+    }
+  },
+  getRaw(k, fallback = "") {
+    try { return localStorage.getItem(k) || fallback; } catch { return k in memStore ? String(memStore[k]) : fallback; }
+  },
+  setRaw(k, val) {
+    try { localStorage.setItem(k, val); } catch { memStore[k] = val; }
+  },
+  set(k, val) {
+    try { localStorage.setItem(k, JSON.stringify(val)); } catch { memStore[k] = val; }
+  },
+  del(k) {
+    try { localStorage.removeItem(k); } catch {}
+    delete memStore[k];
+  },
+};
+
+const state = {
+  settings: {
+    model: "gemini-3.8-flash",
+    name: "",
+    nickname: "",
+    role: "",
+    goals: "",
+    persona: "",
+    customInstructions: "",
+    lang: "en-IN",
+    memOn: true,
+    voiceOn: true,
+    hasApiKey: false,
+    apiKeySource: "none",
+    apiKeyPreview: "",
+  },
+  tasks: [],
+  memory: [],
+  notes: [],
+  sessions: [],
+  activeSessionId: ls.getRaw("ultron.activeSessionId", ""),
+  activeMessages: [],
+  system: null,
+  busy: false,
+  speakSeq: 0,
+  voices: [],
+  rec: null,
+  isListening: false,
+  apiToken: ls.getRaw("ultron.apiToken", ""),
+  standalone: false,
+};
+
+function normalizeClientModel(m) {
+  const raw = typeof m === "string" ? m.trim() : "";
+  if (!raw || /^gemini-(1\.0|1\.5|2\.0|2\.5)-/i.test(raw)) return "gemini-3.8-flash";
+  return raw;
+}
+
+function browserStoreLoad() {
+  const defSettings = {
+    apiKey: "",
+    model: "gemini-3.8-flash",
+    name: "",
+    nickname: "",
+    role: "",
+    goals: "",
+    persona: "Warm, sharp, proactive personal AI assistant tailored to your daily workflow, coding, notes, and personal goals.",
+    customInstructions: "",
+    lang: "en-IN",
+    memOn: true,
+    voiceOn: true,
+  };
+  const saved = ls.get("ultron.standalone.data", {});
+  const settings = { ...defSettings, ...(saved.settings || {}) };
+  settings.model = normalizeClientModel(settings.model);
+  return {
+    settings,
+    tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
+    memory: Array.isArray(saved.memory) ? saved.memory : [],
+    notes: Array.isArray(saved.notes) ? saved.notes : [],
+    sessions: Array.isArray(saved.sessions) ? saved.sessions : [],
+  };
+}
+
+function browserStoreSave(db) {
+  ls.set("ultron.standalone.data", db);
+}
+
+function browserPublicSettings(db) {
+  const key = (db.settings.apiKey || "").trim();
+  const { apiKey: _hidden, ...rest } = db.settings;
+  return {
+    ...rest,
+    hasApiKey: Boolean(key),
+    apiKeySource: key ? "browser" : "none",
+    apiKeyPreview: key.length > 8 ? `${key.slice(0, 4)}...${key.slice(-4)}` : (key ? "****" : ""),
+  };
+}
+
+function browserSystemInfo(db) {
+  return {
+    hostname: location.hostname || "browser",
+    platform: navigator.platform || "web",
+    localTime: new Date().toLocaleString(),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    counts: {
+      openTasks: db.tasks.filter((t) => !t.done).length,
+      totalTasks: db.tasks.length,
+      memories: db.memory.length,
+      notes: db.notes.length,
+    },
+  };
+}
+
+function browserUid(p) {
+  return `${p}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function standaloneApi(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const body = options.body ? JSON.parse(options.body) : {};
+  let db = browserStoreLoad();
+
+  if (path === "/api/bootstrap") {
+    return {
+      settings: browserPublicSettings(db),
+      tasks: db.tasks,
+      memory: db.memory,
+      notes: db.notes,
+      sessions: db.sessions.map((s) => ({ id: s.id, title: s.title, messageCount: s.messages.length })),
+      system: browserSystemInfo(db),
+    };
+  }
+  if (path === "/api/settings" && method === "PUT") {
+    for (const k of ["name", "nickname", "role", "goals", "persona", "customInstructions", "lang"]) {
+      if (typeof body[k] === "string") db.settings[k] = body[k].trim();
+    }
+    if (typeof body.model === "string") db.settings.model = normalizeClientModel(body.model);
+    if (typeof body.memOn === "boolean") db.settings.memOn = body.memOn;
+    if (typeof body.voiceOn === "boolean") db.settings.voiceOn = body.voiceOn;
+    if (typeof body.apiKey === "string") db.settings.apiKey = body.apiKey.trim();
+    browserStoreSave(db);
+    return browserPublicSettings(db);
+  }
+  if (path === "/api/tasks" && method === "POST") {
+    const task = { id: browserUid("tsk"), text: (body.text || "").trim(), done: false, priority: body.priority || "normal" };
+    if (!task.text) throw new Error("Task text is required.");
+    db.tasks.unshift(task);
+    browserStoreSave(db);
+    return { task };
+  }
+  if (path.startsWith("/api/tasks/") && method === "PATCH") {
+    const id = decodeURIComponent(path.split("/").pop());
+    const task = db.tasks.find((t) => t.id === id);
+    if (!task) throw new Error("Task not found.");
+    if (typeof body.done === "boolean") task.done = body.done;
+    if (typeof body.text === "string" && body.text.trim()) task.text = body.text.trim();
+    browserStoreSave(db);
+    return { task };
+  }
+  if (path.startsWith("/api/tasks/") && method === "DELETE") {
+    const id = decodeURIComponent(path.split("/").pop());
+    db.tasks = db.tasks.filter((t) => t.id !== id);
+    browserStoreSave(db);
+    return { deleted: true, id };
+  }
+  if (path === "/api/memory" && method === "POST") {
+    const clean = (body.text || "").trim();
+    if (!clean) throw new Error("Memory text is required.");
+    const existing = db.memory.find((m) => m.text.toLowerCase() === clean.toLowerCase());
+    if (existing) return { item: existing, deduplicated: true };
+    const item = { id: browserUid("mem"), text: clean, category: body.category || "general" };
+    db.memory.unshift(item);
+    browserStoreSave(db);
+    return { item, deduplicated: false };
+  }
+  if (path.startsWith("/api/memory/") && method === "DELETE") {
+    const id = decodeURIComponent(path.split("/").pop());
+    db.memory = db.memory.filter((m) => m.id !== id);
+    browserStoreSave(db);
+    return { deleted: true, id };
+  }
+  if (path === "/api/notes" && method === "POST") {
+    const title = (body.title || "").trim();
+    const content = (body.content || "").trim();
+    if (!title && !content) throw new Error("Note title or content is required.");
+    const note = { id: browserUid("nte"), title: title || content.slice(0, 48), content };
+    db.notes.unshift(note);
+    browserStoreSave(db);
+    return { note };
+  }
+  if (path.startsWith("/api/notes/") && method === "DELETE") {
+    const id = decodeURIComponent(path.split("/").pop());
+    db.notes = db.notes.filter((n) => n.id !== id);
+    browserStoreSave(db);
+    return { deleted: true, id };
+  }
+  if (path === "/api/sessions" && method === "GET") {
+    return { sessions: db.sessions.map((s) => ({ id: s.id, title: s.title, messageCount: s.messages.length })) };
+  }
+  if (path === "/api/sessions" && method === "POST") {
+    const session = { id: browserUid("ses"), title: "New chat", previousInteractionId: null, messages: [] };
+    db.sessions.unshift(session);
+    browserStoreSave(db);
+    return { session };
+  }
+  if (path.startsWith("/api/sessions/") && method === "GET") {
+    const id = decodeURIComponent(path.split("/").pop());
+    const session = db.sessions.find((s) => s.id === id);
+    if (!session) throw new Error("Session not found.");
+    return { session };
+  }
+  if (path === "/api/reset" && method === "POST") {
+    ls.del("ultron.standalone.data");
+    db = browserStoreLoad();
+    return { ok: true, settings: browserPublicSettings(db), tasks: [], memory: [], notes: [], sessions: [] };
+  }
+  if (path === "/api/chat" && method === "POST") {
+    const text = (body.message || "").trim();
+    if (!text) throw new Error("Message cannot be empty.");
+    let session = body.sessionId ? db.sessions.find((s) => s.id === body.sessionId) : null;
+    if (!session) {
+      session = { id: browserUid("ses"), title: text.slice(0, 50), previousInteractionId: null, messages: [] };
+      db.sessions.unshift(session);
+    }
+    const memMatch = text.match(/^(remember|yaad rakh(?:o)?)\s*[:,\-]?\s*(.+)$/i);
+    if (memMatch) {
+      let reply = "Long-term memory is turned off in Settings. Turn it on to save facts.";
+      if (db.settings.memOn) {
+        const fact = memMatch[2].trim();
+        const dup = db.memory.find((m) => m.text.toLowerCase() === fact.toLowerCase());
+        if (!dup) db.memory.unshift({ id: browserUid("mem"), text: fact, category: "personal" });
+        reply = dup ? `Already in memory: ${dup.text}` : `Saved to memory: ${fact}`;
+      }
+      if (!session.messages.length) session.title = text.slice(0, 50);
+      session.messages.push({ role: "user", text }, { role: "model", text: reply });
+      browserStoreSave(db);
+      return { reply, sessionId: session.id, toolCalls: [], state: { tasks: db.tasks, memory: db.memory, notes: db.notes } };
+    }
+    const apiKey = (db.settings.apiKey || "").trim();
+    if (!apiKey) throw new Error("Add your Gemini API key in Settings first.");
+    const model = normalizeClientModel(db.settings.model);
+    const sysLines = [
+      "You are ULTRON, a warm, sharp personal AI assistant running in the user's browser.",
+      `Persona: ${db.settings.persona}`,
+      `Local time: ${new Date().toLocaleString()}`,
+    ];
+    if (db.settings.name) sysLines.push(`User's name: ${db.settings.name}.`);
+    if (db.settings.nickname) sysLines.push(`Call the user: ${db.settings.nickname}.`);
+    if (db.settings.role) sysLines.push(`Role: ${db.settings.role}.`);
+    if (db.settings.goals) sysLines.push(`Goals: ${db.settings.goals}.`);
+    if (db.settings.customInstructions) sysLines.push(`Instructions: ${db.settings.customInstructions}`);
+    if (db.settings.memOn && db.memory.length) {
+      sysLines.push("Memories:\n" + db.memory.slice(0, 25).map((m) => `- ${m.text}`).join("\n"));
+    }
+    const openTasks = db.tasks.filter((t) => !t.done);
+    if (openTasks.length) {
+      sysLines.push("Open tasks:\n" + openTasks.slice(0, 20).map((t) => `- ${t.text}`).join("\n"));
+    }
+    const sysPrompt = sysLines.join("\n\n");
+
+    const callGemini = async (input, prevId) => {
+      const payload = { model, input, system_instruction: sysPrompt };
+      if (prevId) payload.previous_interaction_id = prevId;
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+          "Api-Revision": "2026-05-20",
+        },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((d.error && d.error.message) || `Gemini request failed (${r.status})`);
+      return d;
+    };
+
+    let resData;
+    try {
+      resData = await callGemini(text, session.previousInteractionId);
+    } catch (e) {
+      if (session.previousInteractionId) {
+        session.previousInteractionId = null;
+        const ctx = session.messages.slice(-10).map((m) => `${m.role === "user" ? "User" : "Ultron"}: ${m.text}`).join("\n");
+        resData = await callGemini(ctx ? `Recent context:\n${ctx}\n\nUser: ${text}` : text, null);
+      } else {
+        throw e;
+      }
+    }
+
+    let reply = "";
+    if (Array.isArray(resData.steps)) {
+      reply = resData.steps
+        .filter((s) => s.type === "model_output" && Array.isArray(s.content))
+        .flatMap((s) => s.content)
+        .filter((c) => c.type === "text" && c.text)
+        .map((c) => c.text)
+        .join("")
+        .trim();
+    }
+    if (!reply) throw new Error("The model returned no text. Try rephrasing.");
+    if (!session.messages.length) session.title = text.slice(0, 50);
+    session.previousInteractionId = resData.id || null;
+    session.messages.push({ role: "user", text }, { role: "model", text: reply });
+    if (session.messages.length > 80) session.messages = session.messages.slice(-80);
+    browserStoreSave(db);
+    return { reply, sessionId: session.id, toolCalls: [], state: { tasks: db.tasks, memory: db.memory, notes: db.notes } };
+  }
+  throw new Error(`Unsupported offline action: ${method} ${path}`);
+}
+
+async function api(path, options = {}) {
+  if (state.standalone) {
+    return standaloneApi(path, options);
+  }
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (state.apiToken) headers["x-ultron-token"] = state.apiToken;
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function setOrbState(cls, text) {
+  $("orb").className = "orb" + (cls ? " " + cls : "");
+  $("status").textContent = text;
+}
+
+function updateReadyStatus() {
+  if (state.busy || state.isListening) return;
+  if (!state.settings.hasApiKey) {
+    setOrbState("", "Open Settings to add your Gemini API key");
+  } else {
+    setOrbState("", `Ready · ${state.settings.model}`);
+  }
+}
+
+function updateSystemPill(online) {
+  const dot = $("sysDot");
+  const txt = $("sysText");
+  if (!online) {
+    dot.className = "dot bad";
+    txt.textContent = "Backend API offline";
+    return;
+  }
+  const modeLabel = state.standalone ? "Browser Mode" : (state.system?.hostname || "local");
+  if (!state.settings.hasApiKey) {
+    dot.className = "dot warn";
+    txt.textContent = `${modeLabel} · Add Gemini key`;
+    return;
+  }
+  dot.className = "dot ok";
+  txt.textContent = `${state.standalone ? "Live (Static)" : "Connected"} · ${modeLabel} · ${state.settings.model}`;
+}
+
+/* ---------- safe markdown & rendering ---------- */
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function md(raw) {
+  const blocks = [];
+  let text = String(raw || "").replace(/\r\n/g, "\n");
+  text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+    const idx = blocks.length;
+    blocks.push(`<pre><code>${esc(code.trimEnd())}</code></pre>`);
+    return `\u0000BLOCK_${idx}\u0000`;
+  });
+
+  const inlines = [];
+  text = text.replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = inlines.length;
+    inlines.push(`<code>${esc(code)}</code>`);
+    return `\u0000INLINE_${idx}\u0000`;
+  });
+
+  text = esc(text)
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\*([^*\n]+)\*/g, "<i>$1</i>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+  // Bullet lines
+  const lines = text.split("\n");
+  const out = [];
+  let inList = false;
+  for (const line of lines) {
+    const m = line.match(/^\s*[-*]\s+(.+)$/);
+    if (m) {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      out.push(`<li>${m[1]}</li>`);
+    } else {
+      if (inList) { out.push("</ul>"); inList = false; }
+      out.push(line);
+    }
+  }
+  if (inList) out.push("</ul>");
+
+  let html = out.join("<br>").replace(/<ul><br>/g, "<ul>").replace(/<\/li><br>/g, "</li>").replace(/<\/ul><br>/g, "</ul>");
+  html = html.replace(/\u0000INLINE_(\d+)\u0000/g, (_, i) => inlines[Number(i)]);
+  html = html.replace(/\u0000BLOCK_(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+  return html;
+}
+
+function addMsg(kind, text, opts = {}) {
+  const log = $("log");
+  const empty = log.querySelector(".empty");
+  if (empty) empty.remove();
+
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  if (kind === "a") {
+    d.innerHTML = md(text);
+    if (Array.isArray(opts.toolCalls) && opts.toolCalls.length) {
+      const wrap = document.createElement("div");
+      for (const tc of opts.toolCalls) {
+        const b = document.createElement("span");
+        b.className = "tool-badge";
+        b.textContent = `✓ ${tc.name}`;
+        wrap.appendChild(b);
+      }
+      d.appendChild(wrap);
+    }
+  } else {
+    d.textContent = text;
+  }
+
+  if (kind === "err" && opts.retryText) {
+    const row = document.createElement("div");
+    row.className = "retry-row";
+    const btn = document.createElement("button");
+    btn.className = "btn";
+    btn.type = "button";
+    btn.textContent = "Retry";
+    btn.onclick = () => {
+      d.remove();
+      send(opts.retryText, { skipUserBubble: true });
+    };
+    row.appendChild(btn);
+    d.appendChild(row);
+  }
+
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+function showEmpty() {
+  const log = $("log");
+  log.innerHTML = "";
+  const d = document.createElement("div");
+  d.className = "empty";
+  const who = state.settings.nickname || state.settings.name;
+  d.innerHTML = `<p><b>Hi${who ? " " + esc(who) : ""}, I’m ULTRON.</b><br>Your personal system AI. I manage your tasks, memories, notes, and system context — and expose a local REST API.</p><div class="chips"></div>`;
+  const chips = d.querySelector(".chips");
+  [
+    "What is my system status right now?",
+    "Help me plan my priorities for today",
+    "Remember: I prefer concise bullet points",
+    "Add a task to review my goals tonight",
+  ].forEach((prompt) => {
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.type = "button";
+    b.textContent = prompt;
+    b.onclick = () => send(prompt);
+    chips.appendChild(b);
+  });
+  log.appendChild(d);
+}
+
+function renderTasks() {
+  const ul = $("tasks");
+  ul.innerHTML = "";
+  const openCount = state.tasks.filter((t) => !t.done).length;
+  $("taskCount").textContent = String(openCount);
+  if (!state.tasks.length) {
+    const li = document.createElement("li");
+    li.className = "empty-item";
+    li.textContent = "No tasks yet. Add one above or ask Ultron.";
+    ul.appendChild(li);
+    return;
+  }
+  state.tasks.forEach((t) => {
+    const li = document.createElement("li");
+    if (t.done) li.className = "done";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = Boolean(t.done);
+    cb.setAttribute("aria-label", "Done: " + t.text);
+    cb.onchange = async () => {
+      try {
+        const { task } = await api(`/api/tasks/${encodeURIComponent(t.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ done: cb.checked }),
+        });
+        t.done = task.done;
+        renderTasks();
+      } catch (e) {
+        cb.checked = !cb.checked;
+        addMsg("err", e.message);
+      }
+    };
+    const sp = document.createElement("span");
+    sp.className = "main";
+    sp.textContent = t.text;
+    const x = document.createElement("button");
+    x.className = "x";
+    x.type = "button";
+    x.textContent = "✕";
+    x.setAttribute("aria-label", "Delete task");
+    x.onclick = async () => {
+      try {
+        await api(`/api/tasks/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+        state.tasks = state.tasks.filter((item) => item.id !== t.id);
+        renderTasks();
+      } catch (e) {
+        addMsg("err", e.message);
+      }
+    };
+    li.append(cb, sp, x);
+    ul.appendChild(li);
+  });
+}
+
+function renderMemory() {
+  const ul = $("facts");
+  ul.innerHTML = "";
+  $("memCount").textContent = String(state.memory.length);
+  if (!state.memory.length) {
+    const li = document.createElement("li");
+    li.className = "empty-item";
+    li.textContent = "No memories saved yet.";
+    ul.appendChild(li);
+    return;
+  }
+  state.memory.forEach((f) => {
+    const li = document.createElement("li");
+    const sp = document.createElement("span");
+    sp.className = "main";
+    sp.textContent = f.text;
+    const x = document.createElement("button");
+    x.className = "x";
+    x.type = "button";
+    x.textContent = "✕";
+    x.setAttribute("aria-label", "Forget this");
+    x.onclick = async () => {
+      try {
+        await api(`/api/memory/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+        state.memory = state.memory.filter((item) => item.id !== f.id);
+        renderMemory();
+      } catch (e) {
+        addMsg("err", e.message);
+      }
+    };
+    li.append(sp, x);
+    ul.appendChild(li);
+  });
+}
+
+function renderNotes() {
+  const ul = $("notes");
+  ul.innerHTML = "";
+  $("noteCount").textContent = String(state.notes.length);
+  if (!state.notes.length) {
+    const li = document.createElement("li");
+    li.className = "empty-item";
+    li.textContent = "No notes saved yet.";
+    ul.appendChild(li);
+    return;
+  }
+  state.notes.forEach((n) => {
+    const li = document.createElement("li");
+    const main = document.createElement("div");
+    main.className = "main";
+    const t = document.createElement("span");
+    t.className = "note-title";
+    t.textContent = n.title;
+    const b = document.createElement("span");
+    b.className = "note-body";
+    b.textContent = n.content;
+    main.append(t, b);
+    const x = document.createElement("button");
+    x.className = "x";
+    x.type = "button";
+    x.textContent = "✕";
+    x.setAttribute("aria-label", "Delete note");
+    x.onclick = async () => {
+      try {
+        await api(`/api/notes/${encodeURIComponent(n.id)}`, { method: "DELETE" });
+        state.notes = state.notes.filter((item) => item.id !== n.id);
+        renderNotes();
+      } catch (e) {
+        addMsg("err", e.message);
+      }
+    };
+    li.append(main, x);
+    ul.appendChild(li);
+  });
+}
+
+function renderSessions() {
+  const sel = $("sessionSel");
+  sel.innerHTML = "";
+  if (!state.sessions.length) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "Current chat";
+    sel.appendChild(opt);
+    return;
+  }
+  state.sessions.forEach((s) => {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = s.title || "New chat";
+    if (s.id === state.activeSessionId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function renderChat() {
+  const who = state.settings.nickname || state.settings.name;
+  $("who").textContent = who ? `ULTRON · ${who}` : "Chat with Ultron";
+  $("voiceBtn").setAttribute("aria-pressed", state.settings.voiceOn ? "true" : "false");
+  $("voiceBtn").textContent = state.settings.voiceOn ? "Voice on" : "Voice off";
+  const log = $("log");
+  log.innerHTML = "";
+  if (!state.activeMessages.length) {
+    showEmpty();
+  } else {
+    state.activeMessages.forEach((m) => {
+      addMsg(m.role === "user" ? "u" : "a", m.text, { toolCalls: m.toolCalls });
+    });
+  }
+}
+
+function renderAll() {
+  renderTasks();
+  renderMemory();
+  renderNotes();
+  renderSessions();
+  renderChat();
+  updateReadyStatus();
+  updateSystemPill(true);
+}
+
+/* ---------- Voice Out (bug-free chunked TTS with cancellation token) ---------- */
+function loadVoices() {
+  if ("speechSynthesis" in window) {
+    state.voices = window.speechSynthesis.getVoices() || [];
+  }
+}
+if ("speechSynthesis" in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function splitSpeechChunks(text, maxLen = 220) {
+  const clean = String(text || "")
+    .replace(/```[\s\S]*?```/g, " code block. ")
+    .replace(/https?:\/\/\S+/g, " link ")
+    .replace(/[*`#_>]/g, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return [];
+  const sentences = clean.match(/[^.!?]+[.!?]*\s*/g) || [clean];
+  const chunks = [];
+  let buf = "";
+  for (const s of sentences) {
+    if ((buf + s).length > maxLen && buf) {
+      chunks.push(buf.trim());
+      buf = s;
+    } else {
+      buf += s;
+    }
+  }
+  if (buf.trim()) chunks.push(buf.trim());
+  return chunks;
+}
+
+function stopSpeaking() {
+  state.speakSeq += 1;
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  updateReadyStatus();
+}
+
+function speak(text) {
+  if (!state.settings.voiceOn || !("speechSynthesis" in window)) {
+    updateReadyStatus();
+    return;
+  }
+  const chunks = splitSpeechChunks(text);
+  if (!chunks.length) {
+    updateReadyStatus();
+    return;
+  }
+  const seq = ++state.speakSeq;
+  window.speechSynthesis.cancel();
+
+  const voices = state.voices.length ? state.voices : window.speechSynthesis.getVoices();
+  const lang = state.settings.lang || "en-IN";
+  const voice =
+    voices.find((v) => v.lang === lang) ||
+    voices.find((v) => v.lang.slice(0, 2) === lang.slice(0, 2));
+
+  let idx = 0;
+  function speakNext() {
+    if (seq !== state.speakSeq) return;
+    if (idx >= chunks.length) {
+      updateReadyStatus();
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(chunks[idx++]);
+    u.lang = lang;
+    u.rate = 1.02;
+    u.pitch = 0.88;
+    if (voice) u.voice = voice;
+    u.onstart = () => {
+      if (seq === state.speakSeq) setOrbState("speak", "Speaking…");
+    };
+    u.onend = () => {
+      if (seq === state.speakSeq) speakNext();
+    };
+    u.onerror = () => {
+      if (seq === state.speakSeq) updateReadyStatus();
+    };
+    window.speechSynthesis.speak(u);
+  }
+  speakNext();
+}
+
+/* ---------- Voice In (fixed state & error handling) ---------- */
+function setMicUI(active) {
+  state.isListening = active;
+  $("micBtn").setAttribute("aria-pressed", active ? "true" : "false");
+  $("micBtn").textContent = active ? "Stop" : "Mic";
+}
+
+function listen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    addMsg("err", "Voice input requires Google Chrome or Microsoft Edge. You can still type.");
+    return;
+  }
+  if (state.isListening && state.rec) {
+    try { state.rec.stop(); } catch {}
+    return;
+  }
+  stopSpeaking();
+  const rec = new SR();
+  state.rec = rec;
+  rec.lang = state.settings.lang || "en-IN";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+
+  rec.onstart = () => {
+    setMicUI(true);
+    setOrbState("listen", "Listening…");
+  };
+  rec.onresult = (e) => {
+    const t = e.results?.[0]?.[0]?.transcript;
+    if (t) send(t);
+  };
+  rec.onerror = (e) => {
+    setMicUI(false);
+    updateReadyStatus();
+    if (e.error !== "aborted" && e.error !== "no-speech") {
+      addMsg("err", `Microphone problem (${e.error}). Please allow microphone access.`);
+    }
+  };
+  rec.onend = () => {
+    state.rec = null;
+    setMicUI(false);
+    updateReadyStatus();
+  };
+  try {
+    rec.start();
+  } catch (e) {
+    state.rec = null;
+    setMicUI(false);
+    addMsg("err", `Could not start microphone: ${e.message}`);
+  }
+}
+
+/* ---------- Chat Flow ---------- */
+async function send(rawText, opts = {}) {
+  const text = (rawText || "").trim();
+  if (!text || state.busy) return;
+  if (!opts.skipUserBubble) {
+    $("input").value = "";
+    addMsg("u", text);
+  }
+
+  state.busy = true;
+  $("sendBtn").disabled = true;
+  setOrbState("think", "Thinking…");
+
+  try {
+    const res = await api("/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId: state.activeSessionId || undefined,
+        message: text,
+      }),
+    });
+
+    state.activeSessionId = res.sessionId;
+    ls.setRaw("ultron.activeSessionId", res.sessionId);
+    state.tasks = res.state.tasks;
+    state.memory = res.state.memory;
+    state.notes = res.state.notes;
+    state.activeMessages.push(
+      { role: "user", text },
+      { role: "model", text: res.reply, toolCalls: res.toolCalls }
+    );
+
+    renderTasks();
+    renderMemory();
+    renderNotes();
+    await refreshSessions();
+
+    addMsg("a", res.reply, { toolCalls: res.toolCalls });
+    state.busy = false;
+    $("sendBtn").disabled = false;
+    speak(res.reply);
+  } catch (err) {
+    state.busy = false;
+    $("sendBtn").disabled = false;
+    updateReadyStatus();
+    addMsg("err", err.message, { retryText: text });
+    if (/api key/i.test(err.message)) openSettings();
+  }
+}
+
+async function refreshSessions() {
+  try {
+    const { sessions } = await api("/api/sessions");
+    state.sessions = sessions;
+    renderSessions();
+  } catch {}
+}
+
+async function loadSession(id) {
+  if (!id) {
+    state.activeSessionId = "";
+    state.activeMessages = [];
+    renderChat();
+    return;
+  }
+  const { session } = await api(`/api/sessions/${encodeURIComponent(id)}`);
+  state.activeSessionId = session.id;
+  ls.setRaw("ultron.activeSessionId", session.id);
+  state.activeMessages = session.messages || [];
+  renderSessions();
+  renderChat();
+}
+
+async function bootstrap() {
+  try {
+    let data;
+    if (location.protocol === "file:") {
+      state.standalone = true;
+      data = await standaloneApi("/api/bootstrap");
+    } else {
+      try {
+        data = await api("/api/bootstrap");
+      } catch (err) {
+        // Static hosting (e.g. GitHub Pages) returns 404/405 for /api/* -> switch cleanly to Browser Standalone Mode
+        if (err.status === 404 || err.status === 405 || /failed to fetch/i.test(err.message)) {
+          state.standalone = true;
+          data = await standaloneApi("/api/bootstrap");
+        } else {
+          throw err;
+        }
+      }
+    }
+    state.settings = data.settings;
+    state.tasks = data.tasks;
+    state.memory = data.memory;
+    state.notes = data.notes;
+    state.sessions = data.sessions;
+    state.system = data.system;
+
+    if (state.activeSessionId && state.sessions.some((s) => s.id === state.activeSessionId)) {
+      const { session } = await api(`/api/sessions/${encodeURIComponent(state.activeSessionId)}`);
+      state.activeMessages = session.messages || [];
+    } else if (state.sessions.length) {
+      state.activeSessionId = state.sessions[0].id;
+      ls.setRaw("ultron.activeSessionId", state.activeSessionId);
+      const { session } = await api(`/api/sessions/${encodeURIComponent(state.activeSessionId)}`);
+      state.activeMessages = session.messages || [];
+    } else {
+      state.activeMessages = [];
+    }
+    renderAll();
+  } catch (err) {
+    updateSystemPill(false);
+    setOrbState("", "Offline or unauthorized");
+    addMsg("err", `Could not connect to Ultron backend: ${err.message}`);
+  }
+}
+
+function openSettings() {
+  const s = state.settings;
+  $("key").value = "";
+  $("keyStatus").textContent = s.hasApiKey
+    ? `(${s.apiKeySource}: ${s.apiKeyPreview})`
+    : "(not set)";
+  $("model").value = s.model || "gemini-3.8-flash";
+  $("lang").value = s.lang || "en-IN";
+  $("name").value = s.name || "";
+  $("nickname").value = s.nickname || "";
+  $("role").value = s.role || "";
+  $("goals").value = s.goals || "";
+  $("persona").value = s.persona || "";
+  $("customInstructions").value = s.customInstructions || "";
+  $("apiTokenIn").value = state.apiToken || "";
+  $("memOn").checked = Boolean(s.memOn);
+  $("dlg").showModal();
+}
+
+function openApiModal() {
+  const base = window.location.origin === "null" ? "http://localhost:3000" : window.location.origin;
+  const authLine = state.apiToken ? ` -H "Authorization: Bearer ${state.apiToken}"` : "";
+  const psAuth = state.apiToken ? ` -Headers @{"Authorization"="Bearer ${state.apiToken}"}` : "";
+  const modeNote = state.standalone
+    ? `<p class="hint" style="color:var(--ember)">Currently running in Static Browser Mode (no server backend on this host). Deploy this repo to Vercel or run <code>npm start</code> locally to activate the REST API endpoints below.</p>`
+    : "";
+  $("apiSnippets").innerHTML = `
+    ${modeNote}
+    <label>Base URL</label>
+    <pre class="snippet">${esc(base)}/api</pre>
+    <label>Send a Chat Message (curl)</label>
+    <pre class="snippet">curl -X POST ${esc(base)}/api/chat${esc(authLine)} \\
+  -H "Content-Type: application/json" \\
+  -d '{"message":"Summarize my open tasks and system status"}'</pre>
+    <label>PowerShell (Windows)</label>
+    <pre class="snippet">Invoke-RestMethod -Uri "${esc(base)}/api/chat" -Method Post${esc(psAuth)} \`
+  -ContentType "application/json" -Body '{"message":"Add task: Deploy Ultron"}'</pre>
+    <label>Available Endpoints</label>
+    <pre class="snippet">GET  /api/health          # Server & key status
+GET  /api/system          # Live OS, time, RAM, counts
+POST /api/chat            # Chat with Ultron + tool execution
+GET/POST/PATCH/DELETE /api/tasks
+GET/POST/DELETE       /api/memory
+GET/POST/DELETE       /api/notes
+GET/PUT               /api/settings</pre>
+  `;
+  $("apiDlg").showModal();
+}
+
+/* ---------- Tabs & Wiring ---------- */
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.remove("active");
+      t.setAttribute("aria-selected", "false");
+    });
+    document.querySelectorAll(".panel-sec").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    btn.setAttribute("aria-selected", "true");
+    $("tab-" + btn.dataset.tab).classList.add("active");
+  };
+});
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  send($("input").value);
+});
+
+$("micBtn").onclick = listen;
+
+$("voiceBtn").onclick = async () => {
+  const next = !state.settings.voiceOn;
+  if (!next) stopSpeaking();
+  try {
+    state.settings = await api("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify({ voiceOn: next }),
+    });
+    renderChat();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+
+$("newBtn").onclick = async () => {
+  stopSpeaking();
+  try {
+    const { session } = await api("/api/sessions", { method: "POST" });
+    state.activeSessionId = session.id;
+    ls.setRaw("ultron.activeSessionId", session.id);
+    state.activeMessages = [];
+    await refreshSessions();
+    renderChat();
+    updateReadyStatus();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+
+$("sessionSel").onchange = (e) => loadSession(e.target.value).catch((err) => addMsg("err", err.message));
+
+$("taskAdd").onclick = async () => {
+  const v = $("taskIn").value.trim();
+  if (!v) return;
+  try {
+    const { task } = await api("/api/tasks", { method: "POST", body: JSON.stringify({ text: v }) });
+    $("taskIn").value = "";
+    state.tasks.unshift(task);
+    renderTasks();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+$("taskIn").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); $("taskAdd").click(); }
+});
+
+$("memAdd").onclick = async () => {
+  const v = $("memIn").value.trim();
+  if (!v) return;
+  try {
+    const res = await api("/api/memory", { method: "POST", body: JSON.stringify({ text: v }) });
+    $("memIn").value = "";
+    if (!res.deduplicated) state.memory.unshift(res.item);
+    renderMemory();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+$("memIn").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); $("memAdd").click(); }
+});
+
+$("noteAdd").onclick = async () => {
+  const title = $("noteTitleIn").value.trim();
+  const content = $("noteBodyIn").value.trim();
+  if (!title && !content) return;
+  try {
+    const { note } = await api("/api/notes", { method: "POST", body: JSON.stringify({ title, content }) });
+    $("noteTitleIn").value = "";
+    $("noteBodyIn").value = "";
+    state.notes.unshift(note);
+    renderNotes();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+
+$("setBtn").onclick = openSettings;
+$("dlgClose").onclick = () => $("dlg").close();
+$("cancelDlg").onclick = () => $("dlg").close();
+$("apiBtn").onclick = openApiModal;
+$("apiClose").onclick = () => $("apiDlg").close();
+$("apiDone").onclick = () => $("apiDlg").close();
+
+$("save").onclick = async () => {
+  const payload = {
+    model: $("model").value.trim() || "gemini-3.8-flash",
+    lang: $("lang").value,
+    name: $("name").value.trim(),
+    nickname: $("nickname").value.trim(),
+    role: $("role").value.trim(),
+    goals: $("goals").value.trim(),
+    persona: $("persona").value.trim(),
+    customInstructions: $("customInstructions").value.trim(),
+    memOn: $("memOn").checked,
+  };
+  const keyVal = $("key").value.trim();
+  if (keyVal) payload.apiKey = keyVal;
+
+  const tokenVal = $("apiTokenIn").value.trim();
+  state.apiToken = tokenVal;
+  if (tokenVal) ls.setRaw("ultron.apiToken", tokenVal);
+  else ls.del("ultron.apiToken");
+
+  try {
+    state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+    $("dlg").close();
+    renderAll();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+
+$("wipe").onclick = async () => {
+  if (!confirm("Erase your API key, memory, tasks, notes, and chat sessions from this system?")) return;
+  try {
+    const res = await api("/api/reset", { method: "POST" });
+    state.settings = res.settings;
+    state.tasks = res.tasks;
+    state.memory = res.memory;
+    state.notes = res.notes;
+    state.sessions = res.sessions;
+    state.activeSessionId = "";
+    state.activeMessages = [];
+    ls.del("ultron.activeSessionId");
+    $("dlg").close();
+    renderAll();
+  } catch (e) {
+    addMsg("err", e.message);
+  }
+};
+
+bootstrap();
+})();
+</script>
+</body>
+</html>
