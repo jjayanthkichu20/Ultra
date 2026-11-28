@@ -3,84 +3,352 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ULTRON – Personal AI System</title>
+<title>ULTRON – Voice AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#070b16; --panel:#0e1527; --panel2:#131c33; --line:#1f2c4d;
-  --ember:#ff7a1a; --arc:#3fb8ff; --text:#e8edf7; --muted:#93a0bd; --ok:#3ddc97; --bad:#ff6b6b;
+  --bg:#050811;
+  --bg2:#0b1224;
+  --panel:rgba(13,20,39,.86);
+  --panel2:#111a31;
+  --line:rgba(63,184,255,.18);
+  --ember:#ff7a1a;
+  --arc:#3fb8ff;
+  --text:#eef3fc;
+  --muted:#8e9bb8;
+  --ok:#3ddc97;
+  --bad:#ff6b6b;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
 body{
   margin:0;
-  background:radial-gradient(1200px 600px at 80% -10%,#14213f 0%,var(--bg) 60%);
   color:var(--text);
   font-family:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
   font-size:15px;
   line-height:1.5;
+  background:
+    radial-gradient(640px 640px at 50% 44%, rgba(255,122,26,.11) 0%, rgba(63,184,255,.06) 36%, transparent 70%),
+    radial-gradient(1200px 700px at 50% -10%, #132145 0%, var(--bg) 65%);
+  overflow:hidden;
 }
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--arc);outline-offset:2px}
-.app{
+
+/* Fullscreen centered voice stage */
+.stage{
+  position:relative;
+  height:100dvh;
   display:grid;
-  grid-template-columns:340px 1fr;
-  gap:16px;
-  max-width:1240px;
+  grid-template-rows:auto 1fr auto;
+  padding:max(14px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));
+}
+
+/* Minimal top HUD */
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  max-width:1120px;
+  width:100%;
   margin:0 auto;
-  padding:16px;
-  height:100%;
-  padding-top:max(16px,env(safe-area-inset-top));
-  padding-bottom:max(16px,env(safe-area-inset-bottom));
+  z-index:2;
 }
-.side,.chat{background:var(--panel);border:1px solid var(--line);border-radius:18px;min-height:0}
-.side{display:flex;flex-direction:column;padding:18px;gap:14px;overflow:auto}
-.chat{display:flex;flex-direction:column;overflow:hidden}
-
-/* Orb */
-.orbwrap{display:grid;place-items:center;padding:4px 0 0}
-.orb{position:relative;width:150px;height:150px}
-.ring{position:absolute;inset:0;border-radius:50%;border:2px dashed var(--arc);opacity:.7;animation:spin 18s linear infinite}
-.ring.r2{inset:14px;border:2px solid var(--ember);border-left-color:transparent;border-right-color:transparent;animation-duration:9s;animation-direction:reverse}
-.ring.r3{inset:30px;border:3px dotted var(--arc);opacity:.5;animation-duration:26s}
-.core{
-  position:absolute;inset:52px;border-radius:50%;
-  background:radial-gradient(circle,#fff 0%,#ffd0a0 25%,var(--ember) 60%,#c2410c 100%);
-  box-shadow:0 0 36px 8px rgba(255,122,26,.55);
-  animation:beat 3s ease-in-out infinite;
-}
-.orb.think .core{animation-duration:.8s}
-.orb.think .ring{animation-duration:4s}
-.orb.speak .core{animation-duration:.45s;box-shadow:0 0 54px 12px rgba(255,122,26,.8)}
-.orb.listen .core{
-  background:radial-gradient(circle,#fff 0%,#bfe7ff 25%,var(--arc) 60%,#0369a1 100%);
-  box-shadow:0 0 46px 10px rgba(63,184,255,.7);
-  animation-duration:.9s;
-}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
-@media (prefers-reduced-motion:reduce){.ring,.core{animation:none!important}}
-
-h1{margin:0;font-size:21px;text-align:center;letter-spacing:.04em}
-.status{text-align:center;color:var(--muted);font-size:13px;min-height:20px}
 .sys-pill{
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  font-size:12px;color:var(--muted);background:var(--panel2);
-  border:1px solid var(--line);border-radius:999px;padding:5px 10px;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--muted);
+  background:rgba(14,21,39,.72);
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:6px 12px;
+  backdrop-filter:blur(10px);
 }
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0}
-.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.ok{background:var(--ok);box-shadow:0 0 10px var(--ok)}
 .dot.warn{background:var(--ember)}
 .dot.bad{background:var(--bad)}
 
-/* Sidebar Tabs */
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{
+  background:rgba(17,26,49,.82);
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:8px 14px;
+  cursor:pointer;
+  white-space:nowrap;
+  font-size:13px;
+  transition:border-color .2s, transform .15s, background .2s;
+  backdrop-filter:blur(10px);
+}
+.btn:hover{border-color:var(--arc)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.go{
+  background:linear-gradient(135deg,#ff8c34,#ff6600);
+  border-color:var(--ember);
+  color:#1a0900;
+  font-weight:700;
+}
+.btn.go:hover{filter:brightness(1.08)}
+.btn[aria-pressed=true]{
+  border-color:var(--arc);
+  background:rgba(15,42,68,.92);
+  box-shadow:0 0 18px rgba(63,184,255,.25);
+}
+
+/* Giant Centered ULTRON Animation */
+.hero{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:18px;
+  min-height:0;
+  text-align:center;
+  padding:8px 12px;
+}
+.orb-trigger{
+  position:relative;
+  background:none;
+  border:0;
+  padding:0;
+  cursor:pointer;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+}
+.orb-aura{
+  position:absolute;
+  inset:-34px;
+  border-radius:50%;
+  background:radial-gradient(circle, rgba(255,122,26,.28) 0%, rgba(63,184,255,.12) 45%, transparent 72%);
+  filter:blur(18px);
+  opacity:.75;
+  transition:all .35s ease;
+  pointer-events:none;
+}
+.orb{
+  position:relative;
+  width:clamp(220px, 34vmin, 330px);
+  height:clamp(220px, 34vmin, 330px);
+}
+.ring{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  border:2px dashed rgba(63,184,255,.78);
+  animation:spin 20s linear infinite;
+}
+.ring.r1{
+  inset:-10px;
+  border:1px solid rgba(63,184,255,.22);
+  border-top-color:var(--arc);
+  border-bottom-color:var(--ember);
+  animation:spin 14s linear infinite reverse;
+}
+.ring.r2{
+  inset:22px;
+  border:3px solid var(--ember);
+  border-left-color:transparent;
+  border-right-color:transparent;
+  animation:spin 8s linear infinite reverse;
+}
+.ring.r3{
+  inset:48px;
+  border:3px dotted rgba(63,184,255,.65);
+  animation:spin 24s linear infinite;
+}
+.ring.r4{
+  inset:72px;
+  border:1.5px solid rgba(255,186,120,.45);
+  border-top-color:transparent;
+  animation:spin 5.5s linear infinite;
+}
+.core{
+  position:absolute;
+  inset:88px;
+  border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,#ffd7ad 26%,var(--ember) 62%,#a83206 100%);
+  box-shadow:0 0 55px 14px rgba(255,122,26,.58), inset 0 0 24px rgba(255,255,255,.65);
+  animation:beat 3.2s ease-in-out infinite;
+  transition:background .3s ease, box-shadow .3s ease;
+}
+
+/* Orb states */
+.orb.think .core{
+  animation:beat .75s ease-in-out infinite;
+  box-shadow:0 0 70px 18px rgba(255,122,26,.78);
+}
+.orb.think .ring,
+.orb.think .ring.r1,
+.orb.think .ring.r2,
+.orb.think .ring.r3,
+.orb.think .ring.r4{animation-duration:3s}
+
+.orb.speak .core{
+  animation:speakPulse .38s ease-in-out infinite;
+  box-shadow:0 0 88px 26px rgba(255,122,26,.92);
+}
+.orb.speak .ring.r2{animation-duration:2.6s}
+.orb.speak + .orb-aura,
+.orb-trigger.is-speaking .orb-aura{
+  transform:scale(1.16);
+  opacity:1;
+}
+
+.orb.listen .core{
+  background:radial-gradient(circle,#fff 0%,#c7ebff 28%,var(--arc) 64%,#025b94 100%);
+  box-shadow:0 0 78px 22px rgba(63,184,255,.85), inset 0 0 24px #fff;
+  animation:beat .85s ease-in-out infinite;
+}
+.orb.listen .ring{border-color:var(--arc)}
+.orb-trigger.is-listening .orb-aura{
+  background:radial-gradient(circle, rgba(63,184,255,.42) 0%, rgba(63,184,255,.12) 50%, transparent 74%);
+  transform:scale(1.14);
+  opacity:1;
+}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+@keyframes speakPulse{
+  0%,100%{transform:scale(1)}
+  35%{transform:scale(1.18)}
+  70%{transform:scale(1.05)}
+}
+@media (prefers-reduced-motion:reduce){
+  .ring,.core{animation:none!important}
+}
+
+.brand{
+  margin:0;
+  font-size:clamp(22px,3vw,30px);
+  letter-spacing:.28em;
+  font-weight:700;
+  text-indent:.28em;
+}
+.status{
+  color:var(--muted);
+  font-size:14px;
+  min-height:22px;
+}
+
+/* Minimal Subtitle HUD (only latest reply / error, never a giant chat wall) */
+.caption{
+  width:min(680px, 92vw);
+  min-height:48px;
+  max-height:22vh;
+  overflow:auto;
+  padding:12px 18px;
+  border-radius:16px;
+  background:rgba(14,21,39,.66);
+  border:1px solid rgba(63,184,255,.16);
+  backdrop-filter:blur(12px);
+  color:var(--text);
+  font-size:15px;
+  display:none;
+  text-align:left;
+}
+.caption.visible{display:block}
+.caption.err{
+  border-color:rgba(255,107,107,.65);
+  background:rgba(44,18,22,.82);
+  color:#ffd5d5;
+}
+.caption-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:6px;
+  font-size:12px;
+  color:var(--muted);
+}
+.caption-body code{
+  background:#091020;
+  border-radius:5px;
+  padding:1px 5px;
+  font-family:ui-monospace,Consolas,monospace;
+  font-size:.9em;
+}
+.caption-body pre{
+  background:#091020;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:8px 10px;
+  overflow:auto;
+  margin:6px 0;
+}
+
+/* Minimal Bottom Command Dock */
+.dock{
+  width:min(680px, 100%);
+  margin:0 auto;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px;
+  background:rgba(14,21,39,.84);
+  border:1px solid var(--line);
+  border-radius:999px;
+  backdrop-filter:blur(14px);
+  box-shadow:0 12px 36px rgba(0,0,0,.45);
+}
+.dock input{
+  flex:1;
+  min-width:0;
+  background:transparent;
+  border:0;
+  padding:8px 10px;
+  outline:none;
+}
+.dock input::placeholder{color:var(--muted)}
+
+/* Slide-over Drawer (Hidden by default so main view stays clean!) */
+.drawer-backdrop{
+  position:fixed;
+  inset:0;
+  background:rgba(2,5,12,.62);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .25s ease;
+  z-index:20;
+}
+.drawer-backdrop.open{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;
+  top:0;
+  right:0;
+  bottom:0;
+  width:min(420px, 94vw);
+  background:var(--bg2);
+  border-left:1px solid var(--line);
+  transform:translateX(102%);
+  transition:transform .25s ease;
+  z-index:21;
+  display:flex;
+  flex-direction:column;
+  padding:18px;
+  gap:12px;
+}
+.drawer.open{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .tab{
-  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
-  padding:7px 8px;font-size:13px;cursor:pointer;color:var(--muted);text-align:center;
+  background:var(--panel2);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:7px 6px;
+  font-size:12px;
+  cursor:pointer;
+  color:var(--muted);
+  text-align:center;
 }
 .tab.active{color:var(--text);border-color:var(--arc);background:#0f2a44}
-.panel-sec{display:none;flex-direction:column;gap:8px}
+.panel-sec{display:none;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:auto}
 .panel-sec.active{display:flex}
 
 .row{display:flex;gap:8px;align-items:center}
@@ -95,52 +363,28 @@ h1{margin:0;font-size:21px;text-align:center;letter-spacing:.04em}
 .list li.empty-item{color:var(--muted);justify-content:center;font-size:13px}
 .note-title{font-weight:700;display:block;font-size:13px;color:var(--arc)}
 .note-body{display:block;color:var(--muted);font-size:13px;margin-top:2px;white-space:pre-wrap}
+.x{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 6px;line-height:1}
+.x:hover{color:var(--bad)}
+
+.log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.msg{padding:10px 12px;border-radius:12px;border:1px solid var(--line);font-size:14px;word-break:break-word}
+.msg.u{align-self:flex-end;background:#0f2a44;border-color:#1b4a76;max-width:88%}
+.msg.a{align-self:flex-start;background:var(--panel2);max-width:94%}
+.msg.err{align-self:flex-start;border-color:var(--bad);color:#ffd0d0;background:#2a1216}
+.tool-badge{
+  display:inline-block;margin-right:6px;font-size:11px;color:var(--ok);
+  background:#0c261f;border:1px solid #1b5241;border-radius:999px;padding:2px 8px;
+}
 
 input[type=text],input[type=password],select,textarea{
   width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;
 }
-textarea{resize:vertical;min-height:68px}
-.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;white-space:nowrap}
-.btn:hover{border-color:var(--arc)}
-.btn:disabled{opacity:.55;cursor:not-allowed}
-.btn.go{background:var(--ember);border-color:var(--ember);color:#1a0b00;font-weight:700}
-.btn.go:hover{filter:brightness(1.08)}
-.btn.icon{padding:8px 11px;font-size:14px}
-.btn[aria-pressed=true]{border-color:var(--arc);background:#0f2a44}
-.x{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 6px;line-height:1}
-.x:hover{color:var(--bad)}
-
-/* Chat */
-.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.bar-left{display:flex;align-items:center;gap:10px;min-width:0}
-.bar b{font-size:15px}
-.session-sel{width:auto;max-width:190px;padding:6px 10px;font-size:13px}
-.log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
-.msg{max-width:min(680px,90%);padding:11px 14px;border-radius:14px;border:1px solid var(--line);word-break:break-word}
-.msg.u{align-self:flex-end;background:#0f2a44;border-color:#1b4a76}
-.msg.a{align-self:flex-start;background:var(--panel2)}
-.msg.err{align-self:flex-start;border-color:var(--bad);color:#ffd0d0;background:#2a1216}
-.msg code{background:#0a1020;border-radius:6px;padding:1px 5px;font-family:ui-monospace,Consolas,monospace;font-size:.9em}
-.msg pre{background:#0a1020;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow:auto;margin:8px 0}
-.msg pre code{background:none;padding:0}
-.msg ul{margin:6px 0;padding-left:20px}
-.msg a{color:var(--arc)}
-.tool-badge{
-  display:inline-block;margin-top:8px;margin-right:6px;
-  font-size:12px;color:var(--ok);background:#0c261f;border:1px solid #1b5241;
-  border-radius:999px;padding:2px 8px;
-}
-.retry-row{margin-top:8px}
-.empty{margin:auto;text-align:center;color:var(--muted);max-width:460px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
-.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
-.composer input{flex:1}
-
+textarea{resize:vertical;min-height:66px}
 dialog{
-  background:var(--panel);color:var(--text);border:1px solid var(--line);
+  background:var(--bg2);color:var(--text);border:1px solid var(--line);
   border-radius:18px;padding:22px;width:min(540px,94vw);max-height:90vh;overflow:auto;
 }
-dialog::backdrop{background:rgba(2,5,12,.75)}
+dialog::backdrop{background:rgba(2,5,12,.78)}
 .dlg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--muted)}
 dialog .hint{font-size:12px;color:var(--muted);margin:5px 0 0}
@@ -152,101 +396,116 @@ pre.snippet{
   background:#090e1b;border:1px solid var(--line);border-radius:10px;
   padding:10px 12px;overflow:auto;font-size:12px;line-height:1.45;margin:6px 0 12px;
 }
-
-@media (max-width:860px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100%}
-  .orb{width:110px;height:110px}.core{inset:38px}.ring.r2{inset:10px}.ring.r3{inset:20px}
-  .chat{min-height:70vh}
+@media (max-width:640px){
   .grid2{grid-template-columns:1fr}
+  .orb{width:220px;height:220px}
+  .ring.r2{inset:18px}.ring.r3{inset:38px}.ring.r4{inset:56px}.core{inset:68px}
 }
 </style>
 </head>
 <body>
-<div class="app">
-  <aside class="side">
-    <div class="orbwrap">
-      <div class="orb" id="orb" aria-hidden="true">
-        <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
-      </div>
-    </div>
-    <div>
-      <h1>ULTRON</h1>
-      <div class="status" id="status" role="status" aria-live="polite">Connecting…</div>
-    </div>
-    <div class="sys-pill" id="sysPill" title="Local system status">
+<div class="stage">
+  <header class="topbar">
+    <div class="sys-pill" id="sysPill" title="System & voice status">
       <span class="dot" id="sysDot"></span>
-      <span id="sysText">Checking system…</span>
+      <span id="sysText">Initializing…</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="voiceBtn" type="button" aria-pressed="true" title="Toggle voice replies">Voice on</button>
+      <button class="btn" id="drawerBtn" type="button" title="Open tasks, memory, chat log & API">Panel</button>
+      <button class="btn" id="setBtn" type="button">Settings</button>
+    </div>
+  </header>
+
+  <main class="hero">
+    <button type="button" class="orb-trigger" id="orbBtn" aria-label="Tap to talk to ULTRON">
+      <span class="orb-aura" aria-hidden="true"></span>
+      <span class="orb" id="orb" aria-hidden="true">
+        <span class="ring r1"></span>
+        <span class="ring"></span>
+        <span class="ring r2"></span>
+        <span class="ring r3"></span>
+        <span class="ring r4"></span>
+        <span class="core"></span>
+      </span>
+    </button>
+
+    <div>
+      <h1 class="brand" id="who">ULTRON</h1>
+      <div class="status" id="status" role="status" aria-live="polite">Tap the orb or mic to speak</div>
     </div>
 
-    <div class="tabs" role="tablist">
-      <button class="tab active" type="button" data-tab="tasks" role="tab" aria-selected="true">Tasks (<span id="taskCount">0</span>)</button>
-      <button class="tab" type="button" data-tab="memory" role="tab" aria-selected="false">Memory (<span id="memCount">0</span>)</button>
-      <button class="tab" type="button" data-tab="notes" role="tab" aria-selected="false">Notes (<span id="noteCount">0</span>)</button>
-    </div>
-
-    <section class="panel-sec active" id="tab-tasks">
-      <div class="row">
-        <input type="text" id="taskIn" placeholder="Add a personal task…" aria-label="New task">
-        <button class="btn" id="taskAdd" type="button">Add</button>
-      </div>
-      <ul class="list" id="tasks"></ul>
-    </section>
-
-    <section class="panel-sec" id="tab-memory">
-      <div class="row">
-        <input type="text" id="memIn" placeholder="Save a personal fact…" aria-label="New memory">
-        <button class="btn" id="memAdd" type="button">Save</button>
-      </div>
-      <ul class="list" id="facts"></ul>
-      <p class="hint" style="font-size:12px;color:var(--muted);margin:0">Tip: You can also say “remember: …” or just tell Ultron in chat.</p>
-    </section>
-
-    <section class="panel-sec" id="tab-notes">
-      <input type="text" id="noteTitleIn" placeholder="Note title…" aria-label="Note title">
-      <textarea id="noteBodyIn" placeholder="Write a quick personal note…" aria-label="Note content"></textarea>
-      <button class="btn" id="noteAdd" type="button">Save note</button>
-      <ul class="list" id="notes"></ul>
-    </section>
-  </aside>
-
-  <main class="chat">
-    <div class="bar">
-      <div class="bar-left">
-        <b id="who">Chat with Ultron</b>
-        <select id="sessionSel" class="session-sel" aria-label="Conversation session"></select>
-      </div>
-      <div class="row">
-        <button class="btn icon" id="voiceBtn" type="button" aria-pressed="true" title="Speak replies aloud">Voice on</button>
-        <button class="btn icon" id="newBtn" type="button" title="Start a new chat">New chat</button>
-        <button class="btn icon" id="apiBtn" type="button" title="View local API endpoints">API</button>
-        <button class="btn icon" id="setBtn" type="button">Settings</button>
-      </div>
-    </div>
-
-    <div class="log" id="log" aria-live="polite"></div>
-
-    <form class="composer" id="form">
-      <button type="button" class="btn icon" id="micBtn" aria-pressed="false" title="Talk to Ultron" aria-label="Talk to Ultron">Mic</button>
-      <input type="text" id="input" placeholder="Ask Ultron anything…" autocomplete="off" aria-label="Message">
-      <button class="btn go" id="sendBtn" type="submit">Send</button>
-    </form>
+    <div class="caption" id="caption" aria-live="polite"></div>
   </main>
+
+  <form class="dock" id="form">
+    <button type="button" class="btn" id="micBtn" aria-pressed="false" title="Talk to ULTRON">Mic</button>
+    <input type="text" id="input" placeholder="Speak or ask Ultron anything…" autocomplete="off" aria-label="Message">
+    <button class="btn go" id="sendBtn" type="submit">Send</button>
+  </form>
 </div>
+
+<!-- Hidden Slide-Over Drawer (Tasks / Memory / Notes / Chat History / API) -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="drawer" aria-label="ULTRON Workspace Panel">
+  <div class="drawer-head">
+    <b>ULTRON Panel</b>
+    <div class="row">
+      <button class="btn" id="newBtn" type="button">New chat</button>
+      <button class="btn" id="apiBtn" type="button">API</button>
+      <button class="x" id="drawerClose" type="button" aria-label="Close panel">✕</button>
+    </div>
+  </div>
+  <select id="sessionSel" aria-label="Conversation session"></select>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" type="button" data-tab="chat" role="tab" aria-selected="true">Log</button>
+    <button class="tab" type="button" data-tab="tasks" role="tab" aria-selected="false">Tasks (<span id="taskCount">0</span>)</button>
+    <button class="tab" type="button" data-tab="memory" role="tab" aria-selected="false">Mem (<span id="memCount">0</span>)</button>
+    <button class="tab" type="button" data-tab="notes" role="tab" aria-selected="false">Notes (<span id="noteCount">0</span>)</button>
+  </div>
+
+  <section class="panel-sec active" id="tab-chat">
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="panel-sec" id="tab-tasks">
+    <div class="row">
+      <input type="text" id="taskIn" placeholder="Add a personal task…" aria-label="New task">
+      <button class="btn" id="taskAdd" type="button">Add</button>
+    </div>
+    <ul class="list" id="tasks"></ul>
+  </section>
+
+  <section class="panel-sec" id="tab-memory">
+    <div class="row">
+      <input type="text" id="memIn" placeholder="Save a personal fact…" aria-label="New memory">
+      <button class="btn" id="memAdd" type="button">Save</button>
+    </div>
+    <ul class="list" id="facts"></ul>
+  </section>
+
+  <section class="panel-sec" id="tab-notes">
+    <input type="text" id="noteTitleIn" placeholder="Note title…" aria-label="Note title">
+    <textarea id="noteBodyIn" placeholder="Write a quick personal note…" aria-label="Note content"></textarea>
+    <button class="btn" id="noteAdd" type="button">Save note</button>
+    <ul class="list" id="notes"></ul>
+  </section>
+</aside>
 
 <dialog id="dlg">
   <div class="dlg-head">
-    <h2 style="margin:0">Personalize Ultron</h2>
+    <h2 style="margin:0">ULTRON Voice & Personal Settings</h2>
     <button class="x" id="dlgClose" type="button" aria-label="Close settings">✕</button>
   </div>
-  <p class="hint">Stored locally in your Ultron system folder (<code>data/store.json</code>).</p>
+  <p class="hint">Configure your Gemini API key, professional Studio Voice, and personal profile.</p>
 
   <label for="key">Gemini API key <span id="keyStatus" style="color:var(--arc)"></span></label>
-  <input type="password" id="key" placeholder="Leave blank to keep existing key or use .env GEMINI_API_KEY" autocomplete="off">
-  <p class="hint">Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--arc)">aistudio.google.com/apikey</a>. Never commit it to Git.</p>
+  <input type="password" id="key" placeholder="Paste your key from aistudio.google.com/apikey" autocomplete="off">
 
   <div class="grid2">
     <div>
-      <label for="model">Gemini Model</label>
+      <label for="model">Chat Model</label>
       <input type="text" id="model" list="modelPresets" placeholder="gemini-3.8-flash">
       <datalist id="modelPresets">
         <option value="gemini-3.8-flash"></option>
@@ -255,7 +514,7 @@ pre.snippet{
       </datalist>
     </div>
     <div>
-    <label for="lang">Speech recognition language</label>
+      <label for="lang">Mic recognition language</label>
       <select id="lang">
         <option value="en-IN">English (India)</option>
         <option value="en-US">English (US)</option>
@@ -272,7 +531,7 @@ pre.snippet{
       <label for="voiceEngine">Voice engine</label>
       <select id="voiceEngine">
         <option value="gemini-tts">Gemini 3.8 Studio Voice (Pro)</option>
-        <option value="browser">Browser Built-in Voice (Free/Offline)</option>
+        <option value="browser">Browser Built-in Voice</option>
       </select>
     </div>
     <div>
@@ -324,19 +583,19 @@ pre.snippet{
   </div>
 
   <label for="role">Your role / work</label>
-  <input type="text" id="role" placeholder="e.g. Developer, Student, Creator">
+  <input type="text" id="role" placeholder="e.g. Developer, Creator, Student">
 
   <label for="goals">Your personal goals & focus</label>
-  <input type="text" id="goals" placeholder="e.g. Daily productivity, coding projects, fitness, content">
+  <input type="text" id="goals" placeholder="e.g. Daily productivity, coding, fitness">
 
   <label for="persona">Ultron persona & tone</label>
   <textarea id="persona" placeholder="Warm, sharp, proactive personal AI assistant..."></textarea>
 
   <label for="customInstructions">Extra personal instructions</label>
-  <textarea id="customInstructions" placeholder="e.g. Keep answers bullet-pointed, remind me of deadlines, speak in Hinglish when I do."></textarea>
+  <textarea id="customInstructions" placeholder="e.g. Keep voice replies crisp and concise."></textarea>
 
-  <label for="apiTokenIn">Optional Local API Token (only needed if <code>ULTRON_API_TOKEN</code> is set in <code>.env</code>)</label>
-  <input type="password" id="apiTokenIn" placeholder="Leave blank unless server requires a token" autocomplete="off">
+  <label for="apiTokenIn">Optional Local API Token</label>
+  <input type="password" id="apiTokenIn" placeholder="Leave blank unless server sets ULTRON_API_TOKEN" autocomplete="off">
 
   <div class="switch">
     <input type="checkbox" id="memOn">
@@ -355,7 +614,7 @@ pre.snippet{
     <h2 style="margin:0">Connect via Ultron REST API</h2>
     <button class="x" id="apiClose" type="button" aria-label="Close API dialog">✕</button>
   </div>
-  <p class="hint">Connect scripts, apps, Shortcuts, or custom tools to your personal Ultron backend.</p>
+  <p class="hint">Connect scripts, apps, or automations to your personal Ultron backend.</p>
   <div id="apiSnippets"></div>
   <div class="actions">
     <button class="btn go" id="apiDone" type="button">Done</button>
@@ -467,9 +726,7 @@ function browserStoreLoad() {
   };
 }
 
-function browserStoreSave(db) {
-  ls.set("ultron.standalone.data", db);
-}
+function browserStoreSave(db) { ls.set("ultron.standalone.data", db); }
 
 function browserPublicSettings(db) {
   const key = (db.settings.apiKey || "").trim();
@@ -497,9 +754,7 @@ function browserSystemInfo(db) {
   };
 }
 
-function browserUid(p) {
-  return `${p}_${Math.random().toString(36).slice(2, 10)}`;
-}
+function browserUid(p) { return `${p}_${Math.random().toString(36).slice(2, 10)}`; }
 
 async function standaloneApi(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
@@ -626,7 +881,7 @@ async function standaloneApi(path, options = {}) {
     if (!apiKey) throw new Error("Add your Gemini API key in Settings first.");
     const model = normalizeClientModel(db.settings.model);
     const sysLines = [
-      "You are ULTRON, a warm, sharp personal AI assistant running in the user's browser.",
+      "You are ULTRON, a warm, sharp personal voice AI assistant. Keep replies concise and natural for spoken dialogue unless asked for detail.",
       `Persona: ${db.settings.persona}`,
       `Local time: ${new Date().toLocaleString()}`,
     ];
@@ -778,9 +1033,7 @@ async function standaloneApi(path, options = {}) {
 }
 
 async function api(path, options = {}) {
-  if (state.standalone) {
-    return standaloneApi(path, options);
-  }
+  if (state.standalone) return standaloneApi(path, options);
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   if (state.apiToken) headers["x-ultron-token"] = state.apiToken;
   const res = await fetch(path, { ...options, headers });
@@ -795,6 +1048,8 @@ async function api(path, options = {}) {
 
 function setOrbState(cls, text) {
   $("orb").className = "orb" + (cls ? " " + cls : "");
+  $("orbBtn").classList.toggle("is-listening", cls === "listen");
+  $("orbBtn").classList.toggle("is-speaking", cls === "speak");
   $("status").textContent = text;
 }
 
@@ -803,7 +1058,8 @@ function updateReadyStatus() {
   if (!state.settings.hasApiKey) {
     setOrbState("", "Open Settings to add your Gemini API key");
   } else {
-    setOrbState("", `Ready · ${state.settings.model}`);
+    const v = state.settings.voiceEngine === "gemini-tts" ? `Studio Voice: ${state.settings.ttsVoice || "Charon"}` : "Browser Voice";
+    setOrbState("", `Tap orb or mic to speak · ${v}`);
   }
 }
 
@@ -815,23 +1071,20 @@ function updateSystemPill(online) {
     txt.textContent = "Backend API offline";
     return;
   }
-  const modeLabel = state.standalone ? "Browser Mode" : (state.system?.hostname || "local");
+  const modeLabel = state.standalone ? "Live Browser" : (state.system?.hostname || "local");
   if (!state.settings.hasApiKey) {
     dot.className = "dot warn";
     txt.textContent = `${modeLabel} · Add Gemini key`;
     return;
   }
   dot.className = "dot ok";
-  txt.textContent = `${state.standalone ? "Live (Static)" : "Connected"} · ${modeLabel} · ${state.settings.model}`;
+  const v = state.settings.voiceEngine === "gemini-tts" ? (state.settings.ttsVoice || "Charon") : "Browser";
+  txt.textContent = `${modeLabel} · ${state.settings.model} · Voice: ${v}`;
 }
 
 /* ---------- safe markdown & rendering ---------- */
 function esc(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
 function md(raw) {
@@ -842,20 +1095,16 @@ function md(raw) {
     blocks.push(`<pre><code>${esc(code.trimEnd())}</code></pre>`);
     return `\u0000BLOCK_${idx}\u0000`;
   });
-
   const inlines = [];
   text = text.replace(/`([^`\n]+)`/g, (_, code) => {
     const idx = inlines.length;
     inlines.push(`<code>${esc(code)}</code>`);
     return `\u0000INLINE_${idx}\u0000`;
   });
-
   text = esc(text)
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/\*([^*\n]+)\*/g, "<i>$1</i>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-
-  // Bullet lines
   const lines = text.split("\n");
   const out = [];
   let inList = false;
@@ -870,31 +1119,67 @@ function md(raw) {
     }
   }
   if (inList) out.push("</ul>");
-
   let html = out.join("<br>").replace(/<ul><br>/g, "<ul>").replace(/<\/li><br>/g, "</li>").replace(/<\/ul><br>/g, "</ul>");
   html = html.replace(/\u0000INLINE_(\d+)\u0000/g, (_, i) => inlines[Number(i)]);
   html = html.replace(/\u0000BLOCK_(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
   return html;
 }
 
+function showCaption(kind, text, opts = {}) {
+  const cap = $("caption");
+  cap.className = "caption visible" + (kind === "err" ? " err" : "");
+  cap.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "caption-head";
+  const lbl = document.createElement("span");
+  lbl.textContent = kind === "err" ? "Alert" : (kind === "u" ? "You" : "ULTRON");
+  head.appendChild(lbl);
+
+  const actions = document.createElement("div");
+  actions.className = "row";
+  if (kind === "a") {
+    const spk = document.createElement("button");
+    spk.className = "btn";
+    spk.type = "button";
+    spk.style.padding = "2px 10px";
+    spk.style.fontSize = "12px";
+    spk.textContent = "🔊 Speak";
+    spk.onclick = () => speak(text, { force: true });
+    actions.appendChild(spk);
+  }
+  if (kind === "err" && opts.retryText) {
+    const r = document.createElement("button");
+    r.className = "btn";
+    r.type = "button";
+    r.style.padding = "2px 10px";
+    r.style.fontSize = "12px";
+    r.textContent = "Retry";
+    r.onclick = () => send(opts.retryText, { skipUserBubble: true });
+    actions.appendChild(r);
+  }
+  head.appendChild(actions);
+
+  const body = document.createElement("div");
+  body.className = "caption-body";
+  if (kind === "a") body.innerHTML = md(text);
+  else body.textContent = text;
+  cap.append(head, body);
+}
+
 function addMsg(kind, text, opts = {}) {
   const log = $("log");
-  const empty = log.querySelector(".empty");
-  if (empty) empty.remove();
-
   const d = document.createElement("div");
   d.className = "msg " + kind;
   if (kind === "a") {
     d.innerHTML = md(text);
     const meta = document.createElement("div");
     meta.className = "row";
-    meta.style.marginTop = "8px";
+    meta.style.marginTop = "6px";
     meta.style.flexWrap = "wrap";
     if (Array.isArray(opts.toolCalls) && opts.toolCalls.length) {
       for (const tc of opts.toolCalls) {
         const b = document.createElement("span");
         b.className = "tool-badge";
-        b.style.marginTop = "0";
         b.textContent = `✓ ${tc.name}`;
         meta.appendChild(b);
       }
@@ -902,7 +1187,7 @@ function addMsg(kind, text, opts = {}) {
     const spk = document.createElement("button");
     spk.className = "btn";
     spk.type = "button";
-    spk.style.padding = "3px 9px";
+    spk.style.padding = "2px 9px";
     spk.style.fontSize = "12px";
     spk.textContent = "🔊 Speak";
     spk.onclick = () => speak(text, { force: true });
@@ -911,195 +1196,85 @@ function addMsg(kind, text, opts = {}) {
   } else {
     d.textContent = text;
   }
-
-  if (kind === "err" && opts.retryText) {
-    const row = document.createElement("div");
-    row.className = "retry-row";
-    const btn = document.createElement("button");
-    btn.className = "btn";
-    btn.type = "button";
-    btn.textContent = "Retry";
-    btn.onclick = () => {
-      d.remove();
-      send(opts.retryText, { skipUserBubble: true });
-    };
-    row.appendChild(btn);
-    d.appendChild(row);
-  }
-
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
   return d;
 }
 
-function showEmpty() {
-  const log = $("log");
-  log.innerHTML = "";
-  const d = document.createElement("div");
-  d.className = "empty";
-  const who = state.settings.nickname || state.settings.name;
-  d.innerHTML = `<p><b>Hi${who ? " " + esc(who) : ""}, I’m ULTRON.</b><br>Your personal system AI. I manage your tasks, memories, notes, and system context — and expose a local REST API.</p><div class="chips"></div>`;
-  const chips = d.querySelector(".chips");
-  [
-    "What is my system status right now?",
-    "Help me plan my priorities for today",
-    "Remember: I prefer concise bullet points",
-    "Add a task to review my goals tonight",
-  ].forEach((prompt) => {
-    const b = document.createElement("button");
-    b.className = "btn";
-    b.type = "button";
-    b.textContent = prompt;
-    b.onclick = () => send(prompt);
-    chips.appendChild(b);
-  });
-  log.appendChild(d);
-}
-
 function renderTasks() {
   const ul = $("tasks");
   ul.innerHTML = "";
-  const openCount = state.tasks.filter((t) => !t.done).length;
-  $("taskCount").textContent = String(openCount);
+  $("taskCount").textContent = String(state.tasks.filter((t) => !t.done).length);
   if (!state.tasks.length) {
-    const li = document.createElement("li");
-    li.className = "empty-item";
-    li.textContent = "No tasks yet. Add one above or ask Ultron.";
-    ul.appendChild(li);
-    return;
+    const li = document.createElement("li"); li.className = "empty-item"; li.textContent = "No tasks yet."; ul.appendChild(li); return;
   }
   state.tasks.forEach((t) => {
     const li = document.createElement("li");
     if (t.done) li.className = "done";
     const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = Boolean(t.done);
-    cb.setAttribute("aria-label", "Done: " + t.text);
+    cb.type = "checkbox"; cb.checked = Boolean(t.done);
     cb.onchange = async () => {
       try {
-        const { task } = await api(`/api/tasks/${encodeURIComponent(t.id)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ done: cb.checked }),
-        });
-        t.done = task.done;
-        renderTasks();
-      } catch (e) {
-        cb.checked = !cb.checked;
-        addMsg("err", e.message);
-      }
+        const { task } = await api(`/api/tasks/${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ done: cb.checked }) });
+        t.done = task.done; renderTasks();
+      } catch (e) { cb.checked = !cb.checked; showCaption("err", e.message); }
     };
-    const sp = document.createElement("span");
-    sp.className = "main";
-    sp.textContent = t.text;
-    const x = document.createElement("button");
-    x.className = "x";
-    x.type = "button";
-    x.textContent = "✕";
-    x.setAttribute("aria-label", "Delete task");
+    const sp = document.createElement("span"); sp.className = "main"; sp.textContent = t.text;
+    const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕";
     x.onclick = async () => {
-      try {
-        await api(`/api/tasks/${encodeURIComponent(t.id)}`, { method: "DELETE" });
-        state.tasks = state.tasks.filter((item) => item.id !== t.id);
-        renderTasks();
-      } catch (e) {
-        addMsg("err", e.message);
-      }
+      try { await api(`/api/tasks/${encodeURIComponent(t.id)}`, { method: "DELETE" }); state.tasks = state.tasks.filter((i) => i.id !== t.id); renderTasks(); }
+      catch (e) { showCaption("err", e.message); }
     };
-    li.append(cb, sp, x);
-    ul.appendChild(li);
+    li.append(cb, sp, x); ul.appendChild(li);
   });
 }
 
 function renderMemory() {
-  const ul = $("facts");
-  ul.innerHTML = "";
+  const ul = $("facts"); ul.innerHTML = "";
   $("memCount").textContent = String(state.memory.length);
   if (!state.memory.length) {
-    const li = document.createElement("li");
-    li.className = "empty-item";
-    li.textContent = "No memories saved yet.";
-    ul.appendChild(li);
-    return;
+    const li = document.createElement("li"); li.className = "empty-item"; li.textContent = "No memories saved."; ul.appendChild(li); return;
   }
   state.memory.forEach((f) => {
     const li = document.createElement("li");
-    const sp = document.createElement("span");
-    sp.className = "main";
-    sp.textContent = f.text;
-    const x = document.createElement("button");
-    x.className = "x";
-    x.type = "button";
-    x.textContent = "✕";
-    x.setAttribute("aria-label", "Forget this");
+    const sp = document.createElement("span"); sp.className = "main"; sp.textContent = f.text;
+    const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕";
     x.onclick = async () => {
-      try {
-        await api(`/api/memory/${encodeURIComponent(f.id)}`, { method: "DELETE" });
-        state.memory = state.memory.filter((item) => item.id !== f.id);
-        renderMemory();
-      } catch (e) {
-        addMsg("err", e.message);
-      }
+      try { await api(`/api/memory/${encodeURIComponent(f.id)}`, { method: "DELETE" }); state.memory = state.memory.filter((i) => i.id !== f.id); renderMemory(); }
+      catch (e) { showCaption("err", e.message); }
     };
-    li.append(sp, x);
-    ul.appendChild(li);
+    li.append(sp, x); ul.appendChild(li);
   });
 }
 
 function renderNotes() {
-  const ul = $("notes");
-  ul.innerHTML = "";
+  const ul = $("notes"); ul.innerHTML = "";
   $("noteCount").textContent = String(state.notes.length);
   if (!state.notes.length) {
-    const li = document.createElement("li");
-    li.className = "empty-item";
-    li.textContent = "No notes saved yet.";
-    ul.appendChild(li);
-    return;
+    const li = document.createElement("li"); li.className = "empty-item"; li.textContent = "No notes saved."; ul.appendChild(li); return;
   }
   state.notes.forEach((n) => {
     const li = document.createElement("li");
-    const main = document.createElement("div");
-    main.className = "main";
-    const t = document.createElement("span");
-    t.className = "note-title";
-    t.textContent = n.title;
-    const b = document.createElement("span");
-    b.className = "note-body";
-    b.textContent = n.content;
+    const main = document.createElement("div"); main.className = "main";
+    const t = document.createElement("span"); t.className = "note-title"; t.textContent = n.title;
+    const b = document.createElement("span"); b.className = "note-body"; b.textContent = n.content;
     main.append(t, b);
-    const x = document.createElement("button");
-    x.className = "x";
-    x.type = "button";
-    x.textContent = "✕";
-    x.setAttribute("aria-label", "Delete note");
+    const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕";
     x.onclick = async () => {
-      try {
-        await api(`/api/notes/${encodeURIComponent(n.id)}`, { method: "DELETE" });
-        state.notes = state.notes.filter((item) => item.id !== n.id);
-        renderNotes();
-      } catch (e) {
-        addMsg("err", e.message);
-      }
+      try { await api(`/api/notes/${encodeURIComponent(n.id)}`, { method: "DELETE" }); state.notes = state.notes.filter((i) => i.id !== n.id); renderNotes(); }
+      catch (e) { showCaption("err", e.message); }
     };
-    li.append(main, x);
-    ul.appendChild(li);
+    li.append(main, x); ul.appendChild(li);
   });
 }
 
 function renderSessions() {
-  const sel = $("sessionSel");
-  sel.innerHTML = "";
+  const sel = $("sessionSel"); sel.innerHTML = "";
   if (!state.sessions.length) {
-    const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = "Current chat";
-    sel.appendChild(opt);
-    return;
+    const opt = document.createElement("option"); opt.value = ""; opt.textContent = "Current session"; sel.appendChild(opt); return;
   }
   state.sessions.forEach((s) => {
-    const opt = document.createElement("option");
-    opt.value = s.id;
-    opt.textContent = s.title || "New chat";
+    const opt = document.createElement("option"); opt.value = s.id; opt.textContent = s.title || "New chat";
     if (s.id === state.activeSessionId) opt.selected = true;
     sel.appendChild(opt);
   });
@@ -1107,18 +1282,14 @@ function renderSessions() {
 
 function renderChat() {
   const who = state.settings.nickname || state.settings.name;
-  $("who").textContent = who ? `ULTRON · ${who}` : "Chat with Ultron";
+  $("who").textContent = who ? `ULTRON · ${who.toUpperCase()}` : "ULTRON";
   $("voiceBtn").setAttribute("aria-pressed", state.settings.voiceOn ? "true" : "false");
   $("voiceBtn").textContent = state.settings.voiceOn ? "Voice on" : "Voice off";
-  const log = $("log");
-  log.innerHTML = "";
-  if (!state.activeMessages.length) {
-    showEmpty();
-  } else {
-    state.activeMessages.forEach((m) => {
-      addMsg(m.role === "user" ? "u" : "a", m.text, { toolCalls: m.toolCalls });
-    });
-  }
+  const log = $("log"); log.innerHTML = "";
+  state.activeMessages.forEach((m) => addMsg(m.role === "user" ? "u" : "a", m.text, { toolCalls: m.toolCalls }));
+  const lastModel = [...state.activeMessages].reverse().find((m) => m.role !== "user");
+  if (lastModel) showCaption("a", lastModel.text);
+  else $("caption").className = "caption";
 }
 
 function renderAll() {
@@ -1131,11 +1302,9 @@ function renderAll() {
   updateSystemPill(true);
 }
 
-/* ---------- Voice Out (bug-free chunked TTS with cancellation token) ---------- */
+/* ---------- Voice Out (Gemini 3.8 Studio Voice + Browser Fallback) ---------- */
 function loadVoices() {
-  if ("speechSynthesis" in window) {
-    state.voices = window.speechSynthesis.getVoices() || [];
-  }
+  if ("speechSynthesis" in window) state.voices = window.speechSynthesis.getVoices() || [];
 }
 if ("speechSynthesis" in window) {
   loadVoices();
@@ -1155,12 +1324,8 @@ function splitSpeechChunks(text, maxLen = 220) {
   const chunks = [];
   let buf = "";
   for (const s of sentences) {
-    if ((buf + s).length > maxLen && buf) {
-      chunks.push(buf.trim());
-      buf = s;
-    } else {
-      buf += s;
-    }
+    if ((buf + s).length > maxLen && buf) { chunks.push(buf.trim()); buf = s; }
+    else buf += s;
   }
   if (buf.trim()) chunks.push(buf.trim());
   return chunks;
@@ -1169,15 +1334,10 @@ function splitSpeechChunks(text, maxLen = 220) {
 function stopSpeaking() {
   state.speakSeq += 1;
   if (state.currentAudio) {
-    try {
-      state.currentAudio.pause();
-      state.currentAudio.src = "";
-    } catch {}
+    try { state.currentAudio.pause(); state.currentAudio.src = ""; } catch {}
     state.currentAudio = null;
   }
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   updateReadyStatus();
 }
 
@@ -1189,68 +1349,38 @@ function playBase64Audio(base64, mimeType, seq) {
     audio.onplay = () => {
       if (seq === state.speakSeq) setOrbState("speak", `Speaking (${state.settings.ttsVoice || "Studio"})…`);
     };
-    audio.onended = () => {
-      if (state.currentAudio === audio) state.currentAudio = null;
-      resolve();
-    };
-    audio.onerror = () => {
-      if (state.currentAudio === audio) state.currentAudio = null;
-      reject(new Error("Audio playback failed."));
-    };
+    audio.onended = () => { if (state.currentAudio === audio) state.currentAudio = null; resolve(); };
+    audio.onerror = () => { if (state.currentAudio === audio) state.currentAudio = null; reject(new Error("Audio playback failed.")); };
     audio.play().catch(reject);
   });
 }
 
 function speakBrowserFallback(text, seq) {
-  if (!("speechSynthesis" in window)) {
-    updateReadyStatus();
-    return;
-  }
+  if (!("speechSynthesis" in window)) { updateReadyStatus(); return; }
   const chunks = splitSpeechChunks(text);
-  if (!chunks.length) {
-    updateReadyStatus();
-    return;
-  }
+  if (!chunks.length) { updateReadyStatus(); return; }
   const voices = state.voices.length ? state.voices : window.speechSynthesis.getVoices();
   const lang = state.settings.lang || "en-IN";
-  const voice =
-    voices.find((v) => v.lang === lang) ||
-    voices.find((v) => v.lang.slice(0, 2) === lang.slice(0, 2));
-
+  const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang.slice(0, 2) === lang.slice(0, 2));
   let idx = 0;
   function speakNext() {
     if (seq !== state.speakSeq) return;
-    if (idx >= chunks.length) {
-      updateReadyStatus();
-      return;
-    }
+    if (idx >= chunks.length) { updateReadyStatus(); return; }
     const u = new SpeechSynthesisUtterance(chunks[idx++]);
-    u.lang = lang;
-    u.rate = 1.02;
-    u.pitch = 0.92;
+    u.lang = lang; u.rate = 1.02; u.pitch = 0.92;
     if (voice) u.voice = voice;
-    u.onstart = () => {
-      if (seq === state.speakSeq) setOrbState("speak", "Speaking…");
-    };
-    u.onend = () => {
-      if (seq === state.speakSeq) speakNext();
-    };
-    u.onerror = () => {
-      if (seq === state.speakSeq) updateReadyStatus();
-    };
+    u.onstart = () => { if (seq === state.speakSeq) setOrbState("speak", "Speaking…"); };
+    u.onend = () => { if (seq === state.speakSeq) speakNext(); };
+    u.onerror = () => { if (seq === state.speakSeq) updateReadyStatus(); };
     window.speechSynthesis.speak(u);
   }
   speakNext();
 }
 
 async function speak(text, opts = {}) {
-  if ((!state.settings.voiceOn && !opts.force) || !text) {
-    updateReadyStatus();
-    return;
-  }
+  if ((!state.settings.voiceOn && !opts.force) || !text) { updateReadyStatus(); return; }
   stopSpeaking();
   const seq = state.speakSeq;
-
   const useStudio = (state.settings.voiceEngine || "gemini-tts") === "gemini-tts" && state.settings.hasApiKey;
   if (useStudio) {
     try {
@@ -1270,13 +1400,12 @@ async function speak(text, opts = {}) {
       return;
     } catch {
       if (seq !== state.speakSeq) return;
-      // Graceful fallback to browser voice if studio TTS fails
     }
   }
   speakBrowserFallback(text, seq);
 }
 
-/* ---------- Voice In (fixed state & error handling) ---------- */
+/* ---------- Voice In ---------- */
 function setMicUI(active) {
   state.isListening = active;
   $("micBtn").setAttribute("aria-pressed", active ? "true" : "false");
@@ -1286,7 +1415,7 @@ function setMicUI(active) {
 function listen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    addMsg("err", "Voice input requires Google Chrome or Microsoft Edge. You can still type.");
+    showCaption("err", "Voice input requires Google Chrome or Microsoft Edge. You can still type below.");
     return;
   }
   if (state.isListening && state.rec) {
@@ -1299,34 +1428,17 @@ function listen() {
   rec.lang = state.settings.lang || "en-IN";
   rec.interimResults = false;
   rec.maxAlternatives = 1;
-
-  rec.onstart = () => {
-    setMicUI(true);
-    setOrbState("listen", "Listening…");
-  };
-  rec.onresult = (e) => {
-    const t = e.results?.[0]?.[0]?.transcript;
-    if (t) send(t);
-  };
+  rec.onstart = () => { setMicUI(true); setOrbState("listen", "Listening… speak now"); };
+  rec.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript; if (t) send(t); };
   rec.onerror = (e) => {
     setMicUI(false);
     updateReadyStatus();
     if (e.error !== "aborted" && e.error !== "no-speech") {
-      addMsg("err", `Microphone problem (${e.error}). Please allow microphone access.`);
+      showCaption("err", `Microphone problem (${e.error}). Please allow microphone access.`);
     }
   };
-  rec.onend = () => {
-    state.rec = null;
-    setMicUI(false);
-    updateReadyStatus();
-  };
-  try {
-    rec.start();
-  } catch (e) {
-    state.rec = null;
-    setMicUI(false);
-    addMsg("err", `Could not start microphone: ${e.message}`);
-  }
+  rec.onend = () => { state.rec = null; setMicUI(false); updateReadyStatus(); };
+  try { rec.start(); } catch (e) { state.rec = null; setMicUI(false); showCaption("err", `Could not start microphone: ${e.message}`); }
 }
 
 /* ---------- Chat Flow ---------- */
@@ -1336,8 +1448,8 @@ async function send(rawText, opts = {}) {
   if (!opts.skipUserBubble) {
     $("input").value = "";
     addMsg("u", text);
+    showCaption("u", text);
   }
-
   state.busy = true;
   $("sendBtn").disabled = true;
   setOrbState("think", "Thinking…");
@@ -1345,28 +1457,22 @@ async function send(rawText, opts = {}) {
   try {
     const res = await api("/api/chat", {
       method: "POST",
-      body: JSON.stringify({
-        sessionId: state.activeSessionId || undefined,
-        message: text,
-      }),
+      body: JSON.stringify({ sessionId: state.activeSessionId || undefined, message: text }),
     });
-
     state.activeSessionId = res.sessionId;
     ls.setRaw("ultron.activeSessionId", res.sessionId);
     state.tasks = res.state.tasks;
     state.memory = res.state.memory;
     state.notes = res.state.notes;
-    state.activeMessages.push(
-      { role: "user", text },
-      { role: "model", text: res.reply, toolCalls: res.toolCalls }
-    );
+    state.activeMessages.push({ role: "user", text }, { role: "model", text: res.reply, toolCalls: res.toolCalls });
 
     renderTasks();
     renderMemory();
     renderNotes();
     await refreshSessions();
-
     addMsg("a", res.reply, { toolCalls: res.toolCalls });
+    showCaption("a", res.reply);
+
     state.busy = false;
     $("sendBtn").disabled = false;
     speak(res.reply);
@@ -1374,26 +1480,17 @@ async function send(rawText, opts = {}) {
     state.busy = false;
     $("sendBtn").disabled = false;
     updateReadyStatus();
-    addMsg("err", err.message, { retryText: text });
+    showCaption("err", err.message, { retryText: text });
     if (/api key/i.test(err.message)) openSettings();
   }
 }
 
 async function refreshSessions() {
-  try {
-    const { sessions } = await api("/api/sessions");
-    state.sessions = sessions;
-    renderSessions();
-  } catch {}
+  try { const { sessions } = await api("/api/sessions"); state.sessions = sessions; renderSessions(); } catch {}
 }
 
 async function loadSession(id) {
-  if (!id) {
-    state.activeSessionId = "";
-    state.activeMessages = [];
-    renderChat();
-    return;
-  }
+  if (!id) { state.activeSessionId = ""; state.activeMessages = []; renderChat(); return; }
   const { session } = await api(`/api/sessions/${encodeURIComponent(id)}`);
   state.activeSessionId = session.id;
   ls.setRaw("ultron.activeSessionId", session.id);
@@ -1412,7 +1509,6 @@ async function bootstrap() {
       try {
         data = await api("/api/bootstrap");
       } catch (err) {
-        // Static hosting (e.g. GitHub Pages) returns 404/405 for /api/* -> switch cleanly to Browser Standalone Mode
         if (err.status === 404 || err.status === 405 || /failed to fetch/i.test(err.message)) {
           state.standalone = true;
           data = await standaloneApi("/api/bootstrap");
@@ -1427,7 +1523,6 @@ async function bootstrap() {
     state.notes = data.notes;
     state.sessions = data.sessions;
     state.system = data.system;
-
     if (state.activeSessionId && state.sessions.some((s) => s.id === state.activeSessionId)) {
       const { session } = await api(`/api/sessions/${encodeURIComponent(state.activeSessionId)}`);
       state.activeMessages = session.messages || [];
@@ -1443,16 +1538,19 @@ async function bootstrap() {
   } catch (err) {
     updateSystemPill(false);
     setOrbState("", "Offline or unauthorized");
-    addMsg("err", `Could not connect to Ultron backend: ${err.message}`);
+    showCaption("err", `Could not connect: ${err.message}`);
   }
+}
+
+function setDrawerOpen(open) {
+  $("drawer").classList.toggle("open", open);
+  $("drawerBackdrop").classList.toggle("open", open);
 }
 
 function openSettings() {
   const s = state.settings;
   $("key").value = "";
-  $("keyStatus").textContent = s.hasApiKey
-    ? `(${s.apiKeySource}: ${s.apiKeyPreview})`
-    : "(not set)";
+  $("keyStatus").textContent = s.hasApiKey ? `(${s.apiKeySource}: ${s.apiKeyPreview})` : "(not set)";
   $("model").value = s.model || "gemini-3.8-flash";
   $("lang").value = s.lang || "en-IN";
   $("voiceEngine").value = s.voiceEngine || "gemini-tts";
@@ -1474,40 +1572,29 @@ function openSettings() {
 function openApiModal() {
   const base = window.location.origin === "null" ? "http://localhost:3000" : window.location.origin;
   const authLine = state.apiToken ? ` -H "Authorization: Bearer ${state.apiToken}"` : "";
-  const psAuth = state.apiToken ? ` -Headers @{"Authorization"="Bearer ${state.apiToken}"}` : "";
   const modeNote = state.standalone
-    ? `<p class="hint" style="color:var(--ember)">Currently running in Static Browser Mode (no server backend on this host). Deploy this repo to Vercel or run <code>npm start</code> locally to activate the REST API endpoints below.</p>`
+    ? `<p class="hint" style="color:var(--ember)">Running in Live Browser Mode. Run <code>npm start</code> or deploy to Vercel to activate the REST API endpoints.</p>`
     : "";
   $("apiSnippets").innerHTML = `
     ${modeNote}
     <label>Base URL</label>
     <pre class="snippet">${esc(base)}/api</pre>
-    <label>Send a Chat Message (curl)</label>
+    <label>Chat & Studio Voice (curl)</label>
     <pre class="snippet">curl -X POST ${esc(base)}/api/chat${esc(authLine)} \\
   -H "Content-Type: application/json" \\
-  -d '{"message":"Summarize my open tasks and system status"}'</pre>
-    <label>PowerShell (Windows)</label>
-    <pre class="snippet">Invoke-RestMethod -Uri "${esc(base)}/api/chat" -Method Post${esc(psAuth)} \`
-  -ContentType "application/json" -Body '{"message":"Add task: Deploy Ultron"}'</pre>
-    <label>Available Endpoints</label>
-    <pre class="snippet">GET  /api/health          # Server & key status
-GET  /api/system          # Live OS, time, RAM, counts
-POST /api/chat            # Chat with Ultron + tool execution
-GET/POST/PATCH/DELETE /api/tasks
-GET/POST/DELETE       /api/memory
-GET/POST/DELETE       /api/notes
-GET/PUT               /api/settings</pre>
+  -d '{"message":"Summarize my tasks"}'
+
+curl -X POST ${esc(base)}/api/tts${esc(authLine)} \\
+  -H "Content-Type: application/json" \\
+  -d '{"text":"Systems online.","voice":"Charon"}'</pre>
   `;
   $("apiDlg").showModal();
 }
 
-/* ---------- Tabs & Wiring ---------- */
+/* ---------- Wiring ---------- */
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.onclick = () => {
-    document.querySelectorAll(".tab").forEach((t) => {
-      t.classList.remove("active");
-      t.setAttribute("aria-selected", "false");
-    });
+    document.querySelectorAll(".tab").forEach((t) => { t.classList.remove("active"); t.setAttribute("aria-selected", "false"); });
     document.querySelectorAll(".panel-sec").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     btn.setAttribute("aria-selected", "true");
@@ -1515,25 +1602,28 @@ document.querySelectorAll(".tab").forEach((btn) => {
   };
 });
 
-$("form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  send($("input").value);
-});
+$("orbBtn").onclick = () => {
+  if (state.currentAudio || (window.speechSynthesis && window.speechSynthesis.speaking)) {
+    stopSpeaking();
+    return;
+  }
+  listen();
+};
 
+$("drawerBtn").onclick = () => setDrawerOpen(true);
+$("drawerClose").onclick = () => setDrawerOpen(false);
+$("drawerBackdrop").onclick = () => setDrawerOpen(false);
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); send($("input").value); });
 $("micBtn").onclick = listen;
 
 $("voiceBtn").onclick = async () => {
   const next = !state.settings.voiceOn;
   if (!next) stopSpeaking();
   try {
-    state.settings = await api("/api/settings", {
-      method: "PUT",
-      body: JSON.stringify({ voiceOn: next }),
-    });
+    state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ voiceOn: next }) });
     renderChat();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  } catch (e) { showCaption("err", e.message); }
 };
 
 $("newBtn").onclick = async () => {
@@ -1546,58 +1636,30 @@ $("newBtn").onclick = async () => {
     await refreshSessions();
     renderChat();
     updateReadyStatus();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  } catch (e) { showCaption("err", e.message); }
 };
 
-$("sessionSel").onchange = (e) => loadSession(e.target.value).catch((err) => addMsg("err", err.message));
+$("sessionSel").onchange = (e) => loadSession(e.target.value).catch((err) => showCaption("err", err.message));
 
 $("taskAdd").onclick = async () => {
-  const v = $("taskIn").value.trim();
-  if (!v) return;
-  try {
-    const { task } = await api("/api/tasks", { method: "POST", body: JSON.stringify({ text: v }) });
-    $("taskIn").value = "";
-    state.tasks.unshift(task);
-    renderTasks();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  const v = $("taskIn").value.trim(); if (!v) return;
+  try { const { task } = await api("/api/tasks", { method: "POST", body: JSON.stringify({ text: v }) }); $("taskIn").value = ""; state.tasks.unshift(task); renderTasks(); }
+  catch (e) { showCaption("err", e.message); }
 };
-$("taskIn").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); $("taskAdd").click(); }
-});
+$("taskIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("taskAdd").click(); } });
 
 $("memAdd").onclick = async () => {
-  const v = $("memIn").value.trim();
-  if (!v) return;
-  try {
-    const res = await api("/api/memory", { method: "POST", body: JSON.stringify({ text: v }) });
-    $("memIn").value = "";
-    if (!res.deduplicated) state.memory.unshift(res.item);
-    renderMemory();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  const v = $("memIn").value.trim(); if (!v) return;
+  try { const res = await api("/api/memory", { method: "POST", body: JSON.stringify({ text: v }) }); $("memIn").value = ""; if (!res.deduplicated) state.memory.unshift(res.item); renderMemory(); }
+  catch (e) { showCaption("err", e.message); }
 };
-$("memIn").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); $("memAdd").click(); }
-});
+$("memIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("memAdd").click(); } });
 
 $("noteAdd").onclick = async () => {
-  const title = $("noteTitleIn").value.trim();
-  const content = $("noteBodyIn").value.trim();
+  const title = $("noteTitleIn").value.trim(); const content = $("noteBodyIn").value.trim();
   if (!title && !content) return;
-  try {
-    const { note } = await api("/api/notes", { method: "POST", body: JSON.stringify({ title, content }) });
-    $("noteTitleIn").value = "";
-    $("noteBodyIn").value = "";
-    state.notes.unshift(note);
-    renderNotes();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  try { const { note } = await api("/api/notes", { method: "POST", body: JSON.stringify({ title, content }) }); $("noteTitleIn").value = ""; $("noteBodyIn").value = ""; state.notes.unshift(note); renderNotes(); }
+  catch (e) { showCaption("err", e.message); }
 };
 
 $("setBtn").onclick = openSettings;
@@ -1612,20 +1674,16 @@ $("testVoiceBtn").onclick = async () => {
   msg.textContent = "Generating sample…";
   try {
     const keyVal = $("key").value.trim();
-    if (keyVal) {
-      state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
-    }
+    if (keyVal) state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
     state.settings.voiceEngine = $("voiceEngine").value;
-    await speak("Hello! ULTRON studio voice is online and ready to assist you.", {
+    await speak("Hello. ULTRON studio voice is online and ready to assist you.", {
       force: true,
       voice: $("ttsVoice").value.trim() || "Charon",
       style: $("ttsStyle").value.trim() || "calm, confident, articulate personal AI assistant",
       model: $("ttsModel").value || "gemini-3.8-flash-tts",
     });
     msg.textContent = "Sample played.";
-  } catch (e) {
-    msg.textContent = e.message;
-  }
+  } catch (e) { msg.textContent = e.message; }
 };
 
 $("designVoiceBtn").onclick = async () => {
@@ -1638,30 +1696,22 @@ $("designVoiceBtn").onclick = async () => {
   msg.textContent = "Designing custom voice…";
   try {
     const keyVal = $("key").value.trim();
-    if (keyVal) {
-      state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
-    }
+    if (keyVal) state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
     const res = await api("/api/tts/design", {
       method: "POST",
-      body: JSON.stringify({
-        displayName: "ULTRON Custom Voice",
-        description: desc.trim(),
-        languageCode: $("lang").value || "en-IN",
-      }),
+      body: JSON.stringify({ displayName: "ULTRON Custom Voice", description: desc.trim(), languageCode: $("lang").value || "en-IN" }),
     });
     $("ttsVoice").value = res.voiceId;
     $("voiceEngine").value = "gemini-tts";
     state.settings.ttsVoice = res.voiceId;
     state.settings.voiceEngine = "gemini-tts";
-    msg.textContent = `Custom voice created: ${res.voiceId}`;
+    msg.textContent = `Created: ${res.voiceId}`;
     if (res.sampleAudioBase64) {
       stopSpeaking();
       await playBase64Audio(res.sampleAudioBase64, res.mimeType, state.speakSeq);
       updateReadyStatus();
     }
-  } catch (e) {
-    msg.textContent = e.message;
-  }
+  } catch (e) { msg.textContent = e.message; }
 };
 
 $("save").onclick = async () => {
@@ -1682,7 +1732,6 @@ $("save").onclick = async () => {
   };
   const keyVal = $("key").value.trim();
   if (keyVal) payload.apiKey = keyVal;
-
   const tokenVal = $("apiTokenIn").value.trim();
   state.apiToken = tokenVal;
   if (tokenVal) ls.setRaw("ultron.apiToken", tokenVal);
@@ -1692,13 +1741,11 @@ $("save").onclick = async () => {
     state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
     $("dlg").close();
     renderAll();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  } catch (e) { showCaption("err", e.message); }
 };
 
 $("wipe").onclick = async () => {
-  if (!confirm("Erase your API key, memory, tasks, notes, and chat sessions from this system?")) return;
+  if (!confirm("Erase your API key, memory, tasks, notes, and chat sessions?")) return;
   try {
     const res = await api("/api/reset", { method: "POST" });
     state.settings = res.settings;
@@ -1711,9 +1758,7 @@ $("wipe").onclick = async () => {
     ls.del("ultron.activeSessionId");
     $("dlg").close();
     renderAll();
-  } catch (e) {
-    addMsg("err", e.message);
-  }
+  } catch (e) { showCaption("err", e.message); }
 };
 
 bootstrap();
