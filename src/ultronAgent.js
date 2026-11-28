@@ -256,7 +256,153 @@ function formatFallbackTranscript(session, newUserMessage) {
 }
 
 function defaultClientFactory(apiKey) {
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
+}
+
+export function cleanTextForSpeech(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, " Code block omitted. ")
+    .replace(/https?:\/\/\S+/g, " link ")
+    .replace(/[*`#_>]/g, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1500);
+}
+
+/**
+ * Synthesizes professional speech audio (WAV) using Gemini 3.8 TTS.
+ */
+export async function synthesizeSpeech({
+  store,
+  text,
+  voiceOverride,
+  styleOverride,
+  ttsModelOverride,
+  apiKeyOverride,
+  clientFactory = defaultClientFactory,
+}) {
+  const clean = cleanTextForSpeech(text);
+  if (!clean) {
+    const err = new Error("Text for speech synthesis cannot be empty.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const { apiKey } = store.resolveApiKey(apiKeyOverride);
+  if (!apiKey) {
+    const err = new Error("Gemini API key is not configured for Studio Voice.");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const s = store.getPublicSettings();
+  const model = (ttsModelOverride || s.ttsModel || "gemini-3.8-flash-tts").trim();
+  const voice = (voiceOverride || s.ttsVoice || "Charon").trim();
+  const style = (styleOverride || s.ttsStyle || "calm, confident, articulate personal AI assistant").trim();
+
+  const ai = clientFactory(apiKey);
+  const interaction = await ai.interactions.create({
+    model,
+    input: [
+      {
+        type: "user_input",
+        content: [
+          {
+            type: "text",
+            text: clean,
+            annotations: [
+              {
+                type: "speech_metadata",
+                style,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    response_format: { type: "audio" },
+    generation_config: {
+      speech_config: [{ voice }],
+    },
+  });
+
+  let audio = interaction?.output_audio;
+  if (!audio?.data && Array.isArray(interaction?.steps)) {
+    for (const step of interaction.steps) {
+      if (step.type === "model_output" && Array.isArray(step.content)) {
+        const found = step.content.find((c) => c.type === "audio" && c.data);
+        if (found) {
+          audio = found;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!audio?.data) {
+    throw new Error("TTS model returned no audio data.");
+  }
+
+  return {
+    audioBase64: audio.data,
+    mimeType: audio.mime_type || "audio/wav",
+    voice,
+    model,
+  };
+}
+
+/**
+ * Creates a custom designed voice persona via Gemini Voice Design and saves its ID to settings.
+ */
+export async function designVoice({
+  store,
+  displayName = "ULTRON Studio Voice",
+  description,
+  gender = "male",
+  languageCode = "en-IN",
+  apiKeyOverride,
+  clientFactory = defaultClientFactory,
+}) {
+  const prompt = typeof description === "string" ? description.trim() : "";
+  if (!prompt) {
+    const err = new Error("Voice description is required.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const { apiKey } = store.resolveApiKey(apiKeyOverride);
+  if (!apiKey) {
+    const err = new Error("Gemini API key is not configured.");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const ai = clientFactory(apiKey);
+  const createdVoice = await ai.voices.create({
+    store: true,
+    voice: {
+      model: "gemini-3.8-flash-tts",
+      type: "prompted",
+      display_name: displayName.trim() || "ULTRON Studio Voice",
+      gender,
+      language_code: languageCode,
+      prompted: { input: prompt },
+    },
+  });
+
+  if (!createdVoice?.id) {
+    throw new Error("Voice Design did not return a voice ID.");
+  }
+
+  store.updateSettings({ ttsVoice: createdVoice.id, voiceEngine: "gemini-tts" });
+
+  return {
+    voiceId: createdVoice.id,
+    displayName: createdVoice.display_name || displayName,
+    sampleAudioBase64: createdVoice.sample_audio?.data || null,
+    mimeType: createdVoice.sample_audio?.mime_type || "audio/wav",
+  };
 }
 
 /**

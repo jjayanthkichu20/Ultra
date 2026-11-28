@@ -62,6 +62,8 @@ If `ULTRON_API_TOKEN` is set in `.env`, pass `Authorization: Bearer <token>` or 
 | `GET` | `/api/health` | Server health, active model, key status, and system summary |
 | `GET` | `/api/system` | Live OS, hostname, local time, CPU, RAM, and item counts |
 | `POST` | `/api/chat` | Send `{ "message": "...", "sessionId": "..." }` and receive Ultron's reply + tool actions |
+| `POST` | `/api/tts` | Synthesize studio speech (`audio/wav` base64) via `gemini-3.8-flash-tts` |
+| `POST` | `/api/tts/design` | Create and save a custom designed voice via Gemini Voice Design |
 | `GET` / `POST` | `/api/tasks` | List or create tasks |
 | `PATCH` / `DELETE` | `/api/tasks/:id` | Update (`done`, `text`, `priority`) or delete a task |
 | `GET` / `POST` | `/api/memory` | List or save personal memory facts (deduplicated) |

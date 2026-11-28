@@ -255,7 +255,7 @@ pre.snippet{
       </datalist>
     </div>
     <div>
-      <label for="lang">Voice language</label>
+    <label for="lang">Speech recognition language</label>
       <select id="lang">
         <option value="en-IN">English (India)</option>
         <option value="en-US">English (US)</option>
@@ -265,6 +265,51 @@ pre.snippet{
         <option value="ta-IN">Tamil</option>
       </select>
     </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <label for="voiceEngine">Voice engine</label>
+      <select id="voiceEngine">
+        <option value="gemini-tts">Gemini 3.8 Studio Voice (Pro)</option>
+        <option value="browser">Browser Built-in Voice (Free/Offline)</option>
+      </select>
+    </div>
+    <div>
+      <label for="ttsModel">Studio TTS model</label>
+      <select id="ttsModel">
+        <option value="gemini-3.8-flash-tts">gemini-3.8-flash-tts (Best quality)</option>
+        <option value="gemini-3.8-flash-lite-tts">gemini-3.8-flash-lite-tts (Fastest)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <label for="ttsVoice">Studio voice</label>
+      <input type="text" id="ttsVoice" list="studioVoicePresets" placeholder="Charon">
+      <datalist id="studioVoicePresets">
+        <option value="Charon" label="Charon — Informative & calm"></option>
+        <option value="Orus" label="Orus — Firm & authoritative"></option>
+        <option value="Kore" label="Kore — Firm & clear"></option>
+        <option value="Iapetus" label="Iapetus — Clear & articulate"></option>
+        <option value="Gacrux" label="Gacrux — Mature & composed"></option>
+        <option value="Sulafat" label="Sulafat — Warm & steady"></option>
+        <option value="Schedar" label="Schedar — Even & balanced"></option>
+        <option value="Sadaltager" label="Sadaltager — Knowledgeable"></option>
+        <option value="Puck" label="Puck — Upbeat"></option>
+        <option value="Aoede" label="Aoede — Breezy"></option>
+      </datalist>
+    </div>
+    <div>
+      <label for="ttsStyle">Voice delivery style</label>
+      <input type="text" id="ttsStyle" placeholder="calm, confident, articulate personal AI assistant">
+    </div>
+  </div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button class="btn" id="testVoiceBtn" type="button">Test studio voice</button>
+    <button class="btn" id="designVoiceBtn" type="button">Create custom voice</button>
+    <span class="hint" id="voiceDesignMsg" style="margin:0"></span>
   </div>
 
   <div class="grid2">
@@ -359,6 +404,10 @@ const state = {
     persona: "",
     customInstructions: "",
     lang: "en-IN",
+    voiceEngine: "gemini-tts",
+    ttsModel: "gemini-3.8-flash-tts",
+    ttsVoice: "Charon",
+    ttsStyle: "calm, confident, articulate personal AI assistant",
     memOn: true,
     voiceOn: true,
     hasApiKey: false,
@@ -374,6 +423,7 @@ const state = {
   system: null,
   busy: false,
   speakSeq: 0,
+  currentAudio: null,
   voices: [],
   rec: null,
   isListening: false,
@@ -398,6 +448,10 @@ function browserStoreLoad() {
     persona: "Warm, sharp, proactive personal AI assistant tailored to your daily workflow, coding, notes, and personal goals.",
     customInstructions: "",
     lang: "en-IN",
+    voiceEngine: "gemini-tts",
+    ttsModel: "gemini-3.8-flash-tts",
+    ttsVoice: "Charon",
+    ttsStyle: "calm, confident, articulate personal AI assistant",
     memOn: true,
     voiceOn: true,
   };
@@ -463,7 +517,7 @@ async function standaloneApi(path, options = {}) {
     };
   }
   if (path === "/api/settings" && method === "PUT") {
-    for (const k of ["name", "nickname", "role", "goals", "persona", "customInstructions", "lang"]) {
+    for (const k of ["name", "nickname", "role", "goals", "persona", "customInstructions", "lang", "voiceEngine", "ttsModel", "ttsVoice", "ttsStyle"]) {
       if (typeof body[k] === "string") db.settings[k] = body[k].trim();
     }
     if (typeof body.model === "string") db.settings.model = normalizeClientModel(body.model);
@@ -638,6 +692,88 @@ async function standaloneApi(path, options = {}) {
     browserStoreSave(db);
     return { reply, sessionId: session.id, toolCalls: [], state: { tasks: db.tasks, memory: db.memory, notes: db.notes } };
   }
+  if (path === "/api/tts" && method === "POST") {
+    const apiKey = (db.settings.apiKey || "").trim();
+    if (!apiKey) throw new Error("Add your Gemini API key in Settings to use Studio Voice.");
+    const clean = String(body.text || "")
+      .replace(/```[\s\S]*?```/g, " Code block omitted. ")
+      .replace(/https?:\/\/\S+/g, " link ")
+      .replace(/[*`#_>]/g, "")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 1500);
+    if (!clean) throw new Error("Text cannot be empty.");
+    const model = (body.model || db.settings.ttsModel || "gemini-3.8-flash-tts").trim();
+    const voice = (body.voice || db.settings.ttsVoice || "Charon").trim();
+    const style = (body.style || db.settings.ttsStyle || "calm, confident, articulate personal AI assistant").trim();
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+        "Api-Revision": "2026-05-20",
+      },
+      body: JSON.stringify({
+        model,
+        input: [{
+          type: "user_input",
+          content: [{
+            type: "text",
+            text: clean,
+            annotations: [{ type: "speech_metadata", style }],
+          }],
+        }],
+        response_format: { type: "audio" },
+        generation_config: { speech_config: [{ voice }] },
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d.error && d.error.message) || `TTS request failed (${r.status})`);
+    let audio = null;
+    if (Array.isArray(d.steps)) {
+      for (const s of d.steps) {
+        if (s.type === "model_output" && Array.isArray(s.content)) {
+          const found = s.content.find((c) => c.type === "audio" && c.data);
+          if (found) { audio = found; break; }
+        }
+      }
+    }
+    if (!audio?.data) throw new Error("TTS model returned no audio data.");
+    return { audioBase64: audio.data, mimeType: audio.mime_type || "audio/wav", voice, model };
+  }
+  if (path === "/api/tts/design" && method === "POST") {
+    const apiKey = (db.settings.apiKey || "").trim();
+    if (!apiKey) throw new Error("Add your Gemini API key in Settings first.");
+    const description = (body.description || "").trim();
+    if (!description) throw new Error("Voice description is required.");
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/voices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        store: true,
+        voice: {
+          model: "gemini-3.8-flash-tts",
+          type: "prompted",
+          display_name: (body.displayName || "ULTRON Studio Voice").trim(),
+          gender: body.gender || "male",
+          language_code: body.languageCode || db.settings.lang || "en-IN",
+          prompted: { input: description },
+        },
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d.error && d.error.message) || `Voice design failed (${r.status})`);
+    db.settings.ttsVoice = d.id;
+    db.settings.voiceEngine = "gemini-tts";
+    browserStoreSave(db);
+    return {
+      voiceId: d.id,
+      displayName: d.display_name || "ULTRON Studio Voice",
+      sampleAudioBase64: d.sample_audio?.data || null,
+      mimeType: d.sample_audio?.mime_type || "audio/wav",
+    };
+  }
   throw new Error(`Unsupported offline action: ${method} ${path}`);
 }
 
@@ -750,16 +886,28 @@ function addMsg(kind, text, opts = {}) {
   d.className = "msg " + kind;
   if (kind === "a") {
     d.innerHTML = md(text);
+    const meta = document.createElement("div");
+    meta.className = "row";
+    meta.style.marginTop = "8px";
+    meta.style.flexWrap = "wrap";
     if (Array.isArray(opts.toolCalls) && opts.toolCalls.length) {
-      const wrap = document.createElement("div");
       for (const tc of opts.toolCalls) {
         const b = document.createElement("span");
         b.className = "tool-badge";
+        b.style.marginTop = "0";
         b.textContent = `✓ ${tc.name}`;
-        wrap.appendChild(b);
+        meta.appendChild(b);
       }
-      d.appendChild(wrap);
     }
+    const spk = document.createElement("button");
+    spk.className = "btn";
+    spk.type = "button";
+    spk.style.padding = "3px 9px";
+    spk.style.fontSize = "12px";
+    spk.textContent = "🔊 Speak";
+    spk.onclick = () => speak(text, { force: true });
+    meta.appendChild(spk);
+    d.appendChild(meta);
   } else {
     d.textContent = text;
   }
@@ -1020,14 +1168,41 @@ function splitSpeechChunks(text, maxLen = 220) {
 
 function stopSpeaking() {
   state.speakSeq += 1;
+  if (state.currentAudio) {
+    try {
+      state.currentAudio.pause();
+      state.currentAudio.src = "";
+    } catch {}
+    state.currentAudio = null;
+  }
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
   updateReadyStatus();
 }
 
-function speak(text) {
-  if (!state.settings.voiceOn || !("speechSynthesis" in window)) {
+function playBase64Audio(base64, mimeType, seq) {
+  return new Promise((resolve, reject) => {
+    if (seq !== state.speakSeq) return resolve();
+    const audio = new Audio(`data:${mimeType || "audio/wav"};base64,${base64}`);
+    state.currentAudio = audio;
+    audio.onplay = () => {
+      if (seq === state.speakSeq) setOrbState("speak", `Speaking (${state.settings.ttsVoice || "Studio"})…`);
+    };
+    audio.onended = () => {
+      if (state.currentAudio === audio) state.currentAudio = null;
+      resolve();
+    };
+    audio.onerror = () => {
+      if (state.currentAudio === audio) state.currentAudio = null;
+      reject(new Error("Audio playback failed."));
+    };
+    audio.play().catch(reject);
+  });
+}
+
+function speakBrowserFallback(text, seq) {
+  if (!("speechSynthesis" in window)) {
     updateReadyStatus();
     return;
   }
@@ -1036,9 +1211,6 @@ function speak(text) {
     updateReadyStatus();
     return;
   }
-  const seq = ++state.speakSeq;
-  window.speechSynthesis.cancel();
-
   const voices = state.voices.length ? state.voices : window.speechSynthesis.getVoices();
   const lang = state.settings.lang || "en-IN";
   const voice =
@@ -1055,7 +1227,7 @@ function speak(text) {
     const u = new SpeechSynthesisUtterance(chunks[idx++]);
     u.lang = lang;
     u.rate = 1.02;
-    u.pitch = 0.88;
+    u.pitch = 0.92;
     if (voice) u.voice = voice;
     u.onstart = () => {
       if (seq === state.speakSeq) setOrbState("speak", "Speaking…");
@@ -1069,6 +1241,39 @@ function speak(text) {
     window.speechSynthesis.speak(u);
   }
   speakNext();
+}
+
+async function speak(text, opts = {}) {
+  if ((!state.settings.voiceOn && !opts.force) || !text) {
+    updateReadyStatus();
+    return;
+  }
+  stopSpeaking();
+  const seq = state.speakSeq;
+
+  const useStudio = (state.settings.voiceEngine || "gemini-tts") === "gemini-tts" && state.settings.hasApiKey;
+  if (useStudio) {
+    try {
+      setOrbState("think", "Generating studio voice…");
+      const tts = await api("/api/tts", {
+        method: "POST",
+        body: JSON.stringify({
+          text,
+          voice: opts.voice || state.settings.ttsVoice,
+          style: opts.style || state.settings.ttsStyle,
+          model: opts.model || state.settings.ttsModel,
+        }),
+      });
+      if (seq !== state.speakSeq) return;
+      await playBase64Audio(tts.audioBase64, tts.mimeType, seq);
+      if (seq === state.speakSeq) updateReadyStatus();
+      return;
+    } catch {
+      if (seq !== state.speakSeq) return;
+      // Graceful fallback to browser voice if studio TTS fails
+    }
+  }
+  speakBrowserFallback(text, seq);
 }
 
 /* ---------- Voice In (fixed state & error handling) ---------- */
@@ -1250,6 +1455,11 @@ function openSettings() {
     : "(not set)";
   $("model").value = s.model || "gemini-3.8-flash";
   $("lang").value = s.lang || "en-IN";
+  $("voiceEngine").value = s.voiceEngine || "gemini-tts";
+  $("ttsModel").value = s.ttsModel || "gemini-3.8-flash-tts";
+  $("ttsVoice").value = s.ttsVoice || "Charon";
+  $("ttsStyle").value = s.ttsStyle || "calm, confident, articulate personal AI assistant";
+  $("voiceDesignMsg").textContent = "";
   $("name").value = s.name || "";
   $("nickname").value = s.nickname || "";
   $("role").value = s.role || "";
@@ -1397,10 +1607,71 @@ $("apiBtn").onclick = openApiModal;
 $("apiClose").onclick = () => $("apiDlg").close();
 $("apiDone").onclick = () => $("apiDlg").close();
 
+$("testVoiceBtn").onclick = async () => {
+  const msg = $("voiceDesignMsg");
+  msg.textContent = "Generating sample…";
+  try {
+    const keyVal = $("key").value.trim();
+    if (keyVal) {
+      state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
+    }
+    state.settings.voiceEngine = $("voiceEngine").value;
+    await speak("Hello! ULTRON studio voice is online and ready to assist you.", {
+      force: true,
+      voice: $("ttsVoice").value.trim() || "Charon",
+      style: $("ttsStyle").value.trim() || "calm, confident, articulate personal AI assistant",
+      model: $("ttsModel").value || "gemini-3.8-flash-tts",
+    });
+    msg.textContent = "Sample played.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+};
+
+$("designVoiceBtn").onclick = async () => {
+  const desc = prompt(
+    "Describe your ideal ULTRON voice:",
+    "A warm, composed, studio-quality male AI assistant in his 30s with crisp articulation and calm confidence."
+  );
+  if (!desc || !desc.trim()) return;
+  const msg = $("voiceDesignMsg");
+  msg.textContent = "Designing custom voice…";
+  try {
+    const keyVal = $("key").value.trim();
+    if (keyVal) {
+      state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
+    }
+    const res = await api("/api/tts/design", {
+      method: "POST",
+      body: JSON.stringify({
+        displayName: "ULTRON Custom Voice",
+        description: desc.trim(),
+        languageCode: $("lang").value || "en-IN",
+      }),
+    });
+    $("ttsVoice").value = res.voiceId;
+    $("voiceEngine").value = "gemini-tts";
+    state.settings.ttsVoice = res.voiceId;
+    state.settings.voiceEngine = "gemini-tts";
+    msg.textContent = `Custom voice created: ${res.voiceId}`;
+    if (res.sampleAudioBase64) {
+      stopSpeaking();
+      await playBase64Audio(res.sampleAudioBase64, res.mimeType, state.speakSeq);
+      updateReadyStatus();
+    }
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+};
+
 $("save").onclick = async () => {
   const payload = {
     model: $("model").value.trim() || "gemini-3.8-flash",
     lang: $("lang").value,
+    voiceEngine: $("voiceEngine").value,
+    ttsModel: $("ttsModel").value,
+    ttsVoice: $("ttsVoice").value.trim() || "Charon",
+    ttsStyle: $("ttsStyle").value.trim() || "calm, confident, articulate personal AI assistant",
     name: $("name").value.trim(),
     nickname: $("nickname").value.trim(),
     role: $("role").value.trim(),

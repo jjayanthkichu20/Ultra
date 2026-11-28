@@ -264,3 +264,59 @@ test("Vercel serverless entrypoint exports Express app and uses tmpdir when VERC
     assert.equal(body.ok, true);
   });
 });
+
+test("Studio TTS (/api/tts and /api/tts/design) calls Gemini 3.8 TTS and Voice Design", async () => {
+  const mockClientFactory = () => ({
+    interactions: {
+      create: async (params) => {
+        assert.equal(params.model, "gemini-3.8-flash-tts");
+        assert.equal(params.response_format.type, "audio");
+        assert.equal(params.generation_config.speech_config[0].voice, "Charon");
+        assert.equal(params.input[0].content[0].annotations[0].type, "speech_metadata");
+        return {
+          output_audio: { data: "UklGRg==", mime_type: "audio/wav" },
+        };
+      },
+    },
+    voices: {
+      create: async (params) => {
+        assert.equal(params.voice.model, "gemini-3.8-flash-tts");
+        assert.equal(params.voice.type, "prompted");
+        return {
+          id: "voice_custom_123",
+          display_name: params.voice.display_name,
+          sample_audio: { data: "UklGRg==", mime_type: "audio/wav" },
+        };
+      },
+    },
+  });
+
+  const { dir, store, app } = createTestContext({ clientFactory: mockClientFactory });
+  store.updateSettings({ apiKey: "AIzaFakeKey" });
+  try {
+    await withServer(app, async (base) => {
+      const ttsRes = await fetch(`${base}/api/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "Hello **Ultron**!" }),
+      });
+      assert.equal(ttsRes.status, 200);
+      const ttsBody = await ttsRes.json();
+      assert.equal(ttsBody.audioBase64, "UklGRg==");
+      assert.equal(ttsBody.mimeType, "audio/wav");
+      assert.equal(ttsBody.voice, "Charon");
+
+      const designRes = await fetch(`${base}/api/tts/design`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: "Warm studio voice" }),
+      });
+      assert.equal(designRes.status, 200);
+      const designBody = await designRes.json();
+      assert.equal(designBody.voiceId, "voice_custom_123");
+      assert.equal(store.getPublicSettings().ttsVoice, "voice_custom_123");
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

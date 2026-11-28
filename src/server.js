@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import { createStore } from "./store.js";
-import { getSystemInfo, runChat } from "./ultronAgent.js";
+import { designVoice, getSystemInfo, runChat, synthesizeSpeech } from "./ultronAgent.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -188,6 +188,43 @@ export function createApp({
         modelOverride: model,
         apiKeyOverride: apiKey,
         useTools: useTools !== false,
+        clientFactory,
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /* ---------- Professional Studio Voice (Gemini 3.8 TTS) ---------- */
+  app.post("/api/tts", async (req, res, next) => {
+    try {
+      const { text, voice, style, model, apiKey } = req.body || {};
+      const result = await synthesizeSpeech({
+        store,
+        text,
+        voiceOverride: voice,
+        styleOverride: style,
+        ttsModelOverride: model,
+        apiKeyOverride: apiKey,
+        clientFactory,
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/tts/design", async (req, res, next) => {
+    try {
+      const { displayName, description, gender, languageCode, apiKey } = req.body || {};
+      const result = await designVoice({
+        store,
+        displayName,
+        description,
+        gender,
+        languageCode,
+        apiKeyOverride: apiKey,
         clientFactory,
       });
       res.json(result);

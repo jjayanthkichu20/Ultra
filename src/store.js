@@ -32,6 +32,10 @@ function defaultState() {
         "Warm, sharp, proactive personal AI assistant tailored to your daily workflow, system tasks, coding, notes, and personal goals.",
       customInstructions: "",
       lang: "en-IN",
+      voiceEngine: "gemini-tts",
+      ttsModel: "gemini-3.8-flash-tts",
+      ttsVoice: "Charon",
+      ttsStyle: "calm, confident, articulate personal AI assistant",
       memOn: true,
       voiceOn: true,
     },
@@ -118,6 +122,10 @@ export function createStore(filePath) {
       "persona",
       "customInstructions",
       "lang",
+      "voiceEngine",
+      "ttsModel",
+      "ttsVoice",
+      "ttsStyle",
     ];
     for (const field of stringFields) {
       if (typeof patch[field] === "string") {
