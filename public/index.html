@@ -440,6 +440,7 @@ pre.snippet{
 
   <form class="dock" id="form">
     <button type="button" class="btn" id="micBtn" aria-pressed="false" title="Talk to ULTRON">Mic</button>
+    <button type="button" class="btn" id="wakeBtn" aria-pressed="false" title="Enable hands-free wake word listening">Wake</button>
     <input type="text" id="input" placeholder="Speak or ask Ultron anything…" autocomplete="off" aria-label="Message">
     <button class="btn go" id="sendBtn" type="submit">Send</button>
   </form>
@@ -712,6 +713,12 @@ const state = {
   audioChunks: [],
   recordingTimer: null,
   isRecordingRequested: false,
+  wakeEnabled: false,
+  wakeRecognizer: null,
+  wakeRestartTimer: null,
+  wakeAwaitingCommand: false,
+  wakeProcessing: false,
+  wakeNetworkErrors: 0,
   apiToken: ls.getRaw("ultron.apiToken", ""),
   standalone: false,
 };
@@ -1591,6 +1598,7 @@ async function startGeminiRecording() {
 }
 
 function listen() {
+  if (state.wakeEnabled) stopWakeWord();
   if (state.mediaRecorder?.state === "recording") {
     state.mediaRecorder.stop();
     return;
@@ -1600,10 +1608,174 @@ function listen() {
   startGeminiRecording();
 }
 
+function updateWakeButton() {
+  const button = $("wakeBtn");
+  button.setAttribute("aria-pressed", state.wakeEnabled ? "true" : "false");
+  button.textContent = state.wakeEnabled ? "Wake on" : "Wake";
+  button.title = state.wakeEnabled
+    ? "Hands-free listening is on. Say “Hey ULTRON” followed by a request. Browser speech recognition is active."
+    : "Enable hands-free wake word listening. Browser speech recognition will listen for “Hey ULTRON”.";
+}
+
+function stopWakeWord(updateStatus = true) {
+  state.wakeEnabled = false;
+  state.wakeAwaitingCommand = false;
+  state.wakeProcessing = false;
+  if (state.wakeRestartTimer) clearTimeout(state.wakeRestartTimer);
+  state.wakeRestartTimer = null;
+  const recognizer = state.wakeRecognizer;
+  state.wakeRecognizer = null;
+  if (recognizer) {
+    try { recognizer.abort(); } catch {}
+  }
+  updateWakeButton();
+  if (updateStatus) updateReadyStatus();
+}
+
+function scheduleWakeRestart(delay = 700) {
+  if (!state.wakeEnabled || state.wakeProcessing || state.wakeRestartTimer) return;
+  state.wakeRestartTimer = setTimeout(() => {
+    state.wakeRestartTimer = null;
+    startWakeRecognition();
+  }, delay);
+}
+
+function handleWakeTranscript(transcript) {
+  if (!state.wakeEnabled) return;
+  const text = String(transcript || "").trim();
+  if (!text || state.busy || state.wakeProcessing) return;
+  const wakeMatch = text.match(/(?:^|\b)(?:hey|hi|hello)?\s*ultron\b[\s,.:;!?-]*(.*)$/i);
+  if (state.wakeAwaitingCommand) {
+    state.wakeAwaitingCommand = false;
+    const command = wakeMatch ? wakeMatch[1].trim() : text;
+    if (command) runWakeCommand(command);
+    return;
+  }
+  if (!wakeMatch) return;
+  const command = wakeMatch[1].trim();
+  if (!command) {
+    state.wakeAwaitingCommand = true;
+    setOrbState("listen", "ULTRON is awake. Say your request.");
+    return;
+  }
+  runWakeCommand(command);
+}
+
+async function runWakeCommand(command) {
+  if (state.wakeProcessing || !command) return;
+  state.wakeNetworkErrors = 0;
+  state.wakeAwaitingCommand = false;
+  state.wakeProcessing = true;
+  if (state.wakeRecognizer) {
+    try { state.wakeRecognizer.stop(); } catch {}
+  }
+  try {
+    await send(command);
+  } finally {
+    state.wakeProcessing = false;
+    scheduleWakeRestart();
+  }
+}
+
+function startWakeRecognition() {
+  if (!state.wakeEnabled || state.wakeProcessing || state.wakeRecognizer) return;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    stopWakeWord(false);
+    showCaption("err", "Hands-free wake word is not supported in this browser. Use Mic to speak.");
+    return;
+  }
+
+  const recognition = new Recognition();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.lang = state.settings.lang || "en-IN";
+  state.wakeRecognizer = recognition;
+
+  recognition.onstart = () => {
+    if (!state.wakeEnabled) return;
+    setOrbState("listen", "Wake word on · say “Hey ULTRON” and your request.");
+  };
+  recognition.onresult = (event) => {
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      if (event.results[index].isFinal) {
+        handleWakeTranscript(event.results[index][0]?.transcript);
+      }
+    }
+  };
+  recognition.onerror = (event) => {
+    if (!state.wakeEnabled || event.error === "no-speech" || event.error === "aborted") return;
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      stopWakeWord(false);
+      showCaption("err", "Wake word microphone permission is blocked. Allow microphone access for this site, then turn Wake on again.");
+      return;
+    }
+    if (event.error === "network") {
+      state.wakeNetworkErrors += 1;
+      if (state.wakeNetworkErrors >= 3) {
+        stopWakeWord(false);
+        showCaption("err", "Your browser’s wake-word speech service is offline. Use Mic to speak, or check your internet connection and try Wake again.");
+      } else {
+        showCaption("err", `Wake-word service disconnected; retrying (${state.wakeNetworkErrors}/3).`);
+      }
+      return;
+    }
+    showCaption("err", `Wake word stopped: ${event.error}. Use Mic or turn Wake on again.`);
+  };
+  recognition.onend = () => {
+    if (state.wakeRecognizer === recognition) state.wakeRecognizer = null;
+    scheduleWakeRestart();
+  };
+
+  try {
+    recognition.start();
+  } catch (error) {
+    state.wakeRecognizer = null;
+    stopWakeWord(false);
+    showCaption("err", `Could not start hands-free listening: ${error.message}`);
+  }
+}
+
+function toggleWakeWord() {
+  if (state.wakeEnabled) {
+    stopWakeWord();
+    return;
+  }
+  if (!state.settings.hasApiKey) {
+    showCaption("err", "Add your Gemini API key in Settings before using hands-free voice.");
+    openSettings();
+    return;
+  }
+  if (!navigator.onLine) {
+    showCaption("err", "You appear to be offline. Wake-word recognition needs an internet connection.");
+    return;
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    showCaption("err", "Hands-free wake word is not supported in this browser. Use Mic to speak.");
+    return;
+  }
+  state.wakeNetworkErrors = 0;
+  state.wakeEnabled = true;
+  updateWakeButton();
+  showCaption("a", "Wake word is on. Say “Hey ULTRON” and your request. Browser speech recognition listens for the wake phrase; keep this tab open.");
+  startWakeRecognition();
+}
+
+window.addEventListener("pagehide", () => stopWakeWord(false));
+
 /* ---------- Chat Flow ---------- */
 async function send(rawText, opts = {}) {
   const text = (rawText || "").trim();
   if (!text || state.busy) return;
+  const restartWake = state.wakeEnabled && !state.wakeProcessing;
+  if (restartWake) {
+    state.wakeProcessing = true;
+    if (state.wakeRecognizer) {
+      try { state.wakeRecognizer.stop(); } catch {}
+    }
+  }
   if (!opts.skipUserBubble) {
     $("input").value = "";
     addMsg("u", text);
@@ -1641,6 +1813,11 @@ async function send(rawText, opts = {}) {
     updateReadyStatus();
     showCaption("err", err.message, { retryText: text });
     if (/api key/i.test(err.message)) openSettings();
+  } finally {
+    if (restartWake) {
+      state.wakeProcessing = false;
+      scheduleWakeRestart();
+    }
   }
 }
 
@@ -1848,6 +2025,7 @@ $("drawerBackdrop").onclick = () => setDrawerOpen(false);
 
 $("form").addEventListener("submit", (e) => { e.preventDefault(); send($("input").value); });
 $("micBtn").onclick = listen;
+$("wakeBtn").onclick = toggleWakeWord;
 
 $("voiceBtn").onclick = async () => {
   const next = !state.settings.voiceOn;

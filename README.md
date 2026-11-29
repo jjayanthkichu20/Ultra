@@ -36,7 +36,7 @@ ULTRON is a personal AI assistant that runs locally on your machine with persist
 
 3. Open **http://localhost:3000** in Chrome or Edge.
 
-Use **Mic** to speak a command: start recording, speak, then tap **Stop**. ULTRON sends the short recording to Gemini for transcription, avoiding the browser's network-dependent speech service. Allow microphone access when prompted.
+Use **Mic** to speak a command: start recording, speak, then tap **Stop**. ULTRON sends the short recording to Gemini for transcription. For hands-free use, tap **Wake** once per page visit, allow microphone access, then say **“Hey ULTRON, [your request]”**. Wake mode uses the browser's continuous speech-recognition service to hear the wake phrase, so the browser may process microphone audio and this feature needs a compatible browser and internet access; keep the tab open. If wake recognition reports a network error, use **Mic** instead.
 
 ## Private Account Analysis
 
