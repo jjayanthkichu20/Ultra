@@ -5,8 +5,8 @@ ULTRON is a personal AI assistant that runs locally on your machine with persist
 ## What Was Fixed & Upgraded
 
 1. **Modern Gemini SDK & Interactions API (`@google/genai`)**:
-   - Replaced deprecated `gemini-2.5-flash` and raw browser `fetch` calls with server-side `ai.interactions.create(...)` defaulting to **`gemini-3.8-flash`** (with `gemini-4-argon` and `gemini-3.5-flash-lite` options).
-   - Automatic migration of legacy `gemini-2.5-*` model settings to `gemini-3.8-flash`.
+   - Replaced deprecated `gemini-2.5-flash` and raw browser `fetch` calls with server-side `ai.interactions.create(...)` defaulting to the faster **`gemini-3.5-flash-lite`** model (with `gemini-3.8-flash` and `gemini-4-argon` options).
+   - Automatic migration of legacy `gemini-2.5-*` model settings to `gemini-3.5-flash-lite`.
    - Automatic recovery if a `previous_interaction_id` expires.
 2. **True Personalization & System Integration**:
    - Replaced hardcoded YouTube creator prompts with editable personal profile fields (Name, Nickname, Role, Goals, Persona, Custom Instructions).
@@ -36,6 +36,20 @@ ULTRON is a personal AI assistant that runs locally on your machine with persist
 
 3. Open **http://localhost:3000** in Chrome or Edge.
 
+Use **Mic** to speak a command: start recording, speak, then tap **Stop**. ULTRON sends the short recording to Gemini for transcription, avoiding the browser's network-dependent speech service. Allow microphone access when prompted.
+
+## Private Account Analysis
+
+Account connections appear only in **Settings → Connected accounts**. They are read-only: ULTRON can analyze Gmail, Google Calendar, YouTube, and supported Instagram Creator/Business accounts, but cannot send email, change events, or publish posts. When you ask for account analysis, a limited set of matching account results is sent to Gemini; raw results are not kept in chat tool logs, while ULTRON's response remains in the normal chat history.
+
+Connections require OAuth app credentials; ULTRON does not collect account passwords:
+
+1. In Google Cloud, enable the Gmail API, Google Calendar API, and YouTube Data API v3. Create an OAuth client ID of type **Web application**, add `http://localhost:3000/api/integrations/google/callback` as an authorized redirect URI, and configure the OAuth consent screen/test user.
+2. In Meta for Developers, create an app with Instagram Graph API and the required Facebook Login permissions. Add `http://localhost:3000/api/integrations/instagram/callback` as a valid OAuth redirect URI. Instagram must be a Creator or Business account linked to a Facebook Page; ordinary personal profiles are not available through the official API.
+3. Copy `.env.example` to `.env`, add the Google and Meta app credentials you want to use, and set `ULTRON_TOKEN_ENCRYPTION_KEY` to a new 32-byte random key in hexadecimal. Restart ULTRON, open **Settings → Connected accounts**, and authorize each provider. Do not share or commit `.env`.
+
+Google OAuth grants read-only access to email snippets/headers, calendar events, and YouTube channel/recent-video statistics. Instagram analysis reads recent media and its available engagement counts. Account credentials are AES-256-GCM encrypted in the local data store. These connections require a persistent Node server; the browser-only and serverless modes cannot retain the OAuth state and local encrypted credentials. If your persistent server uses a different stable origin, set `ULTRON_PUBLIC_URL` and register the matching callback URLs with each provider.
+
 ## Go Live from GitHub
 
 This repository works with **both** hosting options:
@@ -62,7 +76,7 @@ If `ULTRON_API_TOKEN` is set in `.env`, pass `Authorization: Bearer <token>` or 
 | `GET` | `/api/health` | Server health, active model, key status, and system summary |
 | `GET` | `/api/system` | Live OS, hostname, local time, CPU, RAM, and item counts |
 | `POST` | `/api/chat` | Send `{ "message": "...", "sessionId": "..." }` and receive Ultron's reply + tool actions |
-| `POST` | `/api/tts` | Synthesize studio speech (`audio/wav` base64) via `gemini-3.8-flash-tts` |
+| `POST` | `/api/tts` | Synthesize studio speech (`audio/wav` base64) via the faster `gemini-3.8-flash-lite-tts` model by default |
 | `POST` | `/api/tts/design` | Create and save a custom designed voice via Gemini Voice Design |
 | `GET` / `POST` | `/api/tasks` | List or create tasks |
 | `PATCH` / `DELETE` | `/api/tasks/:id` | Update (`done`, `text`, `priority`) or delete a task |
@@ -73,6 +87,10 @@ If `ULTRON_API_TOKEN` is set in `.env`, pass `Authorization: Bearer <token>` or 
 | `GET` / `POST` | `/api/sessions` | List or create chat sessions |
 | `GET` / `DELETE` | `/api/sessions/:id` | Get full message history or delete a session |
 | `GET` / `PUT` | `/api/settings` | Read (key masked) or update personalization settings |
+| `GET` | `/api/integrations` | Read connection status for Google and Instagram |
+| `POST` | `/api/integrations/:provider/connect` | Start Google or Instagram OAuth authorization |
+| `GET` | `/api/integrations/:provider/callback` | OAuth callback for the provider |
+| `DELETE` | `/api/integrations/:provider` | Remove ULTRON's locally saved provider credentials |
 | `POST` | `/api/reset` | Erase all stored local data |
 
 ### Example: Connect from PowerShell

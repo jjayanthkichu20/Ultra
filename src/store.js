@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 const DEPRECATED_MODEL_RE = /^gemini-(1\.0|1\.5|2\.0|2\.5)-/i;
-export const DEFAULT_MODEL = "gemini-3.8-flash";
+export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 export function normalizeModel(model) {
   const raw = typeof model === "string" ? model.trim() : "";
@@ -33,7 +33,7 @@ function defaultState() {
       customInstructions: "",
       lang: "en-IN",
       voiceEngine: "gemini-tts",
-      ttsModel: "gemini-3.8-flash-tts",
+      ttsModel: "gemini-3.8-flash-lite-tts",
       ttsVoice: "Charon",
       ttsStyle: "calm, confident, articulate personal AI assistant",
       memOn: true,
@@ -43,6 +43,7 @@ function defaultState() {
     memory: [],
     notes: [],
     sessions: [],
+    integrations: {},
   };
 }
 
@@ -79,6 +80,10 @@ export function createStore(filePath) {
         memory: Array.isArray(parsed.memory) ? parsed.memory : [],
         notes: Array.isArray(parsed.notes) ? parsed.notes : [],
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+        integrations:
+          parsed.integrations && typeof parsed.integrations === "object" && !Array.isArray(parsed.integrations)
+            ? parsed.integrations
+            : {},
       };
     } catch {
       return base;
@@ -331,6 +336,23 @@ export function createStore(filePath) {
     return true;
   }
 
+  function getIntegrationCredential(provider) {
+    return state.integrations[provider] || null;
+  }
+
+  function setIntegrationCredential(provider, credential) {
+    state.integrations[provider] = credential;
+    persist();
+  }
+
+  function deleteIntegrationCredential(provider) {
+    const existed = Object.hasOwn(state.integrations, provider);
+    if (!existed) return false;
+    delete state.integrations[provider];
+    persist();
+    return true;
+  }
+
   function resetAll() {
     state = defaultState();
     persist();
@@ -364,6 +386,9 @@ export function createStore(filePath) {
     appendSessionTurn,
     clearSessionInteraction,
     deleteSession,
+    getIntegrationCredential,
+    setIntegrationCredential,
+    deleteIntegrationCredential,
     resetAll,
   };
 }

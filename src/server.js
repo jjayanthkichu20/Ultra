@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import { createStore } from "./store.js";
-import { designVoice, getSystemInfo, runChat, synthesizeSpeech } from "./ultronAgent.js";
+import { createIntegrations } from "./integrations.js";
+import { designVoice, getSystemInfo, runChat, synthesizeSpeech, transcribeAudio } from "./ultronAgent.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,16 +25,19 @@ export function getDefaultStorePath() {
 export function createApp({
   store = createStore(getDefaultStorePath()),
   clientFactory,
+  integrations: integrationsOverride,
+  integrationOptions,
   apiToken = process.env.ULTRON_API_TOKEN || "",
 } = {}) {
   const app = express();
+  const integrations = integrationsOverride || createIntegrations({ store, ...integrationOptions });
 
   app.use(cors());
   app.use(express.json({ limit: "1mb" }));
 
   // Optional token protection for API calls when ULTRON_API_TOKEN is configured
   app.use("/api", (req, res, next) => {
-    if (!apiToken || req.path === "/health") return next();
+    if (!apiToken || req.path === "/health" || /\/callback$/.test(req.path)) return next();
     const authHeader = req.get("authorization") || "";
     const bearer = authHeader.toLowerCase().startsWith("bearer ")
       ? authHeader.slice(7).trim()
@@ -84,6 +88,52 @@ export function createApp({
   app.put("/api/settings", (req, res) => {
     const updated = store.updateSettings(req.body || {});
     res.json(updated);
+  });
+
+  /* ---------- Read-only personal account integrations ---------- */
+  app.get("/api/integrations", (_req, res) => {
+    res.json(integrations.getStatus());
+  });
+
+  app.post("/api/integrations/:provider/connect", (req, res, next) => {
+    try {
+      res.json(integrations.startOAuth(req.params.provider));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get("/api/integrations/:provider/callback", async (req, res) => {
+    let status = "error";
+    let reason = "failed";
+    try {
+      if (req.query.error) {
+        integrations.cancelOAuth(req.params.provider, req.query.state);
+        reason = "denied";
+      } else {
+        await integrations.completeOAuth(req.params.provider, {
+          state: req.query.state,
+          code: req.query.code,
+        });
+        status = "connected";
+        reason = "";
+      }
+    } catch (err) {
+      reason = err.statusCode === 422 ? "account" : "failed";
+    }
+    const redirect = new URL("/", process.env.ULTRON_PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`);
+    redirect.searchParams.set("integration", req.params.provider);
+    redirect.searchParams.set("status", status);
+    if (reason) redirect.searchParams.set("reason", reason);
+    res.redirect(redirect.toString());
+  });
+
+  app.delete("/api/integrations/:provider", (req, res, next) => {
+    try {
+      res.json({ integrations: integrations.disconnect(req.params.provider) });
+    } catch (err) {
+      next(err);
+    }
   });
 
   /* ---------- Tasks ---------- */
@@ -189,7 +239,18 @@ export function createApp({
         apiKeyOverride: apiKey,
         useTools: useTools !== false,
         clientFactory,
+        integrations,
       });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/transcribe", async (req, res, next) => {
+    try {
+      const { audioBase64, mimeType } = req.body || {};
+      const result = await transcribeAudio({ store, audioBase64, mimeType, clientFactory });
       res.json(result);
     } catch (err) {
       next(err);

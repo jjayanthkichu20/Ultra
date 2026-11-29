@@ -506,7 +506,7 @@ pre.snippet{
   <div class="grid2">
     <div>
       <label for="model">Chat Model</label>
-      <input type="text" id="model" list="modelPresets" placeholder="gemini-3.8-flash">
+      <input type="text" id="model" list="modelPresets" placeholder="gemini-3.5-flash-lite">
       <datalist id="modelPresets">
         <option value="gemini-3.8-flash"></option>
         <option value="gemini-4-argon"></option>
@@ -594,6 +594,27 @@ pre.snippet{
   <label for="customInstructions">Extra personal instructions</label>
   <textarea id="customInstructions" placeholder="e.g. Keep voice replies crisp and concise."></textarea>
 
+  <hr style="border:0;border-top:1px solid var(--line);margin:18px 0 8px">
+  <h3 style="margin:0">Connected accounts</h3>
+  <p class="hint">Read-only analysis. When you ask about these accounts, selected results are sent to Gemini; raw account results are not saved in chat history. Credentials are encrypted in ULTRON's local data store.</p>
+  <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px">
+    <div style="font-weight:700">Google · Gmail, Calendar & YouTube</div>
+    <div class="hint" id="googleConnectStatus" style="margin:5px 0">Checking connection…</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="googleConnectBtn" type="button">Connect Google</button>
+      <button class="btn" id="googleDisconnectBtn" type="button" hidden>Disconnect</button>
+    </div>
+  </div>
+  <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px">
+    <div style="font-weight:700">Instagram · Creator or Business accounts</div>
+    <div class="hint" id="instagramConnectStatus" style="margin:5px 0">Checking connection…</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="instagramConnectBtn" type="button">Connect Instagram</button>
+      <button class="btn" id="instagramDisconnectBtn" type="button" hidden>Disconnect</button>
+    </div>
+  </div>
+  <p class="hint" style="margin-top:8px">OAuth setup is required in <code>.env</code>. Instagram's official API cannot access personal accounts; the account must be Creator/Business and linked to a Facebook Page.</p>
+
   <label for="apiTokenIn">Optional Local API Token</label>
   <input type="password" id="apiTokenIn" placeholder="Leave blank unless server sets ULTRON_API_TOKEN" autocomplete="off">
 
@@ -655,7 +676,7 @@ const ls = {
 
 const state = {
   settings: {
-    model: "gemini-3.8-flash",
+    model: "gemini-3.5-flash-lite",
     name: "",
     nickname: "",
     role: "",
@@ -664,7 +685,7 @@ const state = {
     customInstructions: "",
     lang: "en-IN",
     voiceEngine: "gemini-tts",
-    ttsModel: "gemini-3.8-flash-tts",
+    ttsModel: "gemini-3.8-flash-lite-tts",
     ttsVoice: "Charon",
     ttsStyle: "calm, confident, articulate personal AI assistant",
     memOn: true,
@@ -680,26 +701,31 @@ const state = {
   activeSessionId: ls.getRaw("ultron.activeSessionId", ""),
   activeMessages: [],
   system: null,
+  integrations: null,
   busy: false,
   speakSeq: 0,
   currentAudio: null,
   voices: [],
-  rec: null,
   isListening: false,
+  mediaRecorder: null,
+  micStream: null,
+  audioChunks: [],
+  recordingTimer: null,
+  isRecordingRequested: false,
   apiToken: ls.getRaw("ultron.apiToken", ""),
   standalone: false,
 };
 
 function normalizeClientModel(m) {
   const raw = typeof m === "string" ? m.trim() : "";
-  if (!raw || /^gemini-(1\.0|1\.5|2\.0|2\.5)-/i.test(raw)) return "gemini-3.8-flash";
+  if (!raw || /^gemini-(1\.0|1\.5|2\.0|2\.5)-/i.test(raw)) return "gemini-3.5-flash-lite";
   return raw;
 }
 
 function browserStoreLoad() {
   const defSettings = {
     apiKey: "",
-    model: "gemini-3.8-flash",
+    model: "gemini-3.5-flash-lite",
     name: "",
     nickname: "",
     role: "",
@@ -708,7 +734,7 @@ function browserStoreLoad() {
     customInstructions: "",
     lang: "en-IN",
     voiceEngine: "gemini-tts",
-    ttsModel: "gemini-3.8-flash-tts",
+    ttsModel: "gemini-3.8-flash-lite-tts",
     ttsVoice: "Charon",
     ttsStyle: "calm, confident, articulate personal AI assistant",
     memOn: true,
@@ -947,6 +973,48 @@ async function standaloneApi(path, options = {}) {
     browserStoreSave(db);
     return { reply, sessionId: session.id, toolCalls: [], state: { tasks: db.tasks, memory: db.memory, notes: db.notes } };
   }
+  if (path === "/api/transcribe" && method === "POST") {
+    const apiKey = (db.settings.apiKey || "").trim();
+    if (!apiKey) throw new Error("Add your Gemini API key in Settings to use voice commands.");
+    const audioBase64 = typeof body.audioBase64 === "string" ? body.audioBase64 : "";
+    const mimeType = body.mimeType || "";
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64)) throw new Error("A valid base64 audio recording is required.");
+    if (!["audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg", "audio/aac"].includes(mimeType)) {
+      throw new Error("Unsupported audio format for voice transcription.");
+    }
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+        "Api-Revision": "2026-05-20",
+      },
+      body: JSON.stringify({
+        model: normalizeClientModel(db.settings.model),
+        input: [{
+          type: "user_input",
+          content: [
+            { type: "text", text: "Transcribe the spoken words in this audio. Return only the transcript." },
+            { type: "audio", data: audioBase64, mime_type: mimeType },
+          ],
+        }],
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d.error && d.error.message) || `Gemini transcription failed (${r.status})`);
+    let transcript = (d.output_text || "").trim();
+    if (!transcript && Array.isArray(d.steps)) {
+      transcript = d.steps
+        .filter((s) => s.type === "model_output" && Array.isArray(s.content))
+        .flatMap((s) => s.content)
+        .filter((c) => c.type === "text" && c.text)
+        .map((c) => c.text)
+        .join("")
+        .trim();
+    }
+    if (!transcript) throw new Error("No speech was detected. Try again and speak clearly.");
+    return { transcript };
+  }
   if (path === "/api/tts" && method === "POST") {
     const apiKey = (db.settings.apiKey || "").trim();
     if (!apiKey) throw new Error("Add your Gemini API key in Settings to use Studio Voice.");
@@ -959,7 +1027,7 @@ async function standaloneApi(path, options = {}) {
       .trim()
       .slice(0, 1500);
     if (!clean) throw new Error("Text cannot be empty.");
-    const model = (body.model || db.settings.ttsModel || "gemini-3.8-flash-tts").trim();
+    const model = (body.model || db.settings.ttsModel || "gemini-3.8-flash-lite-tts").trim();
     const voice = (body.voice || db.settings.ttsVoice || "Charon").trim();
     const style = (body.style || db.settings.ttsStyle || "calm, confident, articulate personal AI assistant").trim();
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
@@ -1356,29 +1424,35 @@ function playBase64Audio(base64, mimeType, seq) {
 }
 
 function speakBrowserFallback(text, seq) {
-  if (!("speechSynthesis" in window)) { updateReadyStatus(); return; }
+  if (!("speechSynthesis" in window)) return Promise.reject(new Error("Browser voice is not available."));
   const chunks = splitSpeechChunks(text);
-  if (!chunks.length) { updateReadyStatus(); return; }
+  if (!chunks.length) return Promise.resolve(true);
   const voices = state.voices.length ? state.voices : window.speechSynthesis.getVoices();
   const lang = state.settings.lang || "en-IN";
   const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang.slice(0, 2) === lang.slice(0, 2));
-  let idx = 0;
-  function speakNext() {
-    if (seq !== state.speakSeq) return;
-    if (idx >= chunks.length) { updateReadyStatus(); return; }
-    const u = new SpeechSynthesisUtterance(chunks[idx++]);
-    u.lang = lang; u.rate = 1.02; u.pitch = 0.92;
-    if (voice) u.voice = voice;
-    u.onstart = () => { if (seq === state.speakSeq) setOrbState("speak", "Speaking…"); };
-    u.onend = () => { if (seq === state.speakSeq) speakNext(); };
-    u.onerror = () => { if (seq === state.speakSeq) updateReadyStatus(); };
-    window.speechSynthesis.speak(u);
-  }
-  speakNext();
+  return new Promise((resolve, reject) => {
+    let idx = 0;
+    function speakNext() {
+      if (seq !== state.speakSeq) { resolve(false); return; }
+      if (idx >= chunks.length) { updateReadyStatus(); resolve(true); return; }
+      const u = new SpeechSynthesisUtterance(chunks[idx++]);
+      u.lang = lang; u.rate = 1.02; u.pitch = 0.92;
+      if (voice) u.voice = voice;
+      u.onstart = () => { if (seq === state.speakSeq) setOrbState("speak", "Speaking…"); };
+      u.onend = () => { if (seq === state.speakSeq) speakNext(); else resolve(false); };
+      u.onerror = (event) => {
+        if (seq === state.speakSeq) updateReadyStatus();
+        reject(new Error(`Browser voice playback failed${event.error ? ` (${event.error})` : ""}.`));
+      };
+      try { window.speechSynthesis.speak(u); }
+      catch (err) { reject(err); }
+    }
+    speakNext();
+  });
 }
 
 async function speak(text, opts = {}) {
-  if ((!state.settings.voiceOn && !opts.force) || !text) { updateReadyStatus(); return; }
+  if ((!state.settings.voiceOn && !opts.force) || !text) { updateReadyStatus(); return false; }
   stopSpeaking();
   const seq = state.speakSeq;
   const useStudio = (state.settings.voiceEngine || "gemini-tts") === "gemini-tts" && state.settings.hasApiKey;
@@ -1397,12 +1471,29 @@ async function speak(text, opts = {}) {
       if (seq !== state.speakSeq) return;
       await playBase64Audio(tts.audioBase64, tts.mimeType, seq);
       if (seq === state.speakSeq) updateReadyStatus();
-      return;
-    } catch {
-      if (seq !== state.speakSeq) return;
+      return true;
+    } catch (studioError) {
+      if (seq !== state.speakSeq) return false;
+      try {
+        return await speakBrowserFallback(text, seq);
+      } catch (fallbackError) {
+        if (seq === state.speakSeq) {
+          updateReadyStatus();
+          showCaption("err", `Studio Voice failed: ${studioError.message}. Browser voice failed: ${fallbackError.message}`);
+        }
+        return false;
+      }
     }
   }
-  speakBrowserFallback(text, seq);
+  try {
+    return await speakBrowserFallback(text, seq);
+  } catch (err) {
+    if (seq === state.speakSeq) {
+      updateReadyStatus();
+      showCaption("err", `Voice playback failed: ${err.message}`);
+    }
+    return false;
+  }
 }
 
 /* ---------- Voice In ---------- */
@@ -1412,33 +1503,101 @@ function setMicUI(active) {
   $("micBtn").textContent = active ? "Stop" : "Mic";
 }
 
-function listen() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    showCaption("err", "Voice input requires Google Chrome or Microsoft Edge. You can still type below.");
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+async function startGeminiRecording() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    showCaption("err", "This browser cannot record audio. Use a current version of Chrome or Edge.");
     return;
   }
-  if (state.isListening && state.rec) {
-    try { state.rec.stop(); } catch {}
-    return;
-  }
-  stopSpeaking();
-  const rec = new SR();
-  state.rec = rec;
-  rec.lang = state.settings.lang || "en-IN";
-  rec.interimResults = false;
-  rec.maxAlternatives = 1;
-  rec.onstart = () => { setMicUI(true); setOrbState("listen", "Listening… speak now"); };
-  rec.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript; if (t) send(t); };
-  rec.onerror = (e) => {
+  state.isRecordingRequested = true;
+  setMicUI(true);
+  setOrbState("listen", "Requesting microphone access…");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.micStream = stream;
+    const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
+      .find((type) => MediaRecorder.isTypeSupported(type));
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    state.mediaRecorder = recorder;
+    state.audioChunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) state.audioChunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      if (state.recordingTimer) clearTimeout(state.recordingTimer);
+      state.recordingTimer = null;
+      state.isRecordingRequested = false;
+      state.mediaRecorder = null;
+      setMicUI(false);
+      stream.getTracks().forEach((track) => track.stop());
+      state.micStream = null;
+      const blob = new Blob(state.audioChunks, { type: recorder.mimeType || "audio/webm" });
+      state.audioChunks = [];
+      if (!blob.size) {
+        updateReadyStatus();
+        showCaption("err", "No audio was recorded. Tap Mic and try again.");
+        return;
+      }
+
+      $("micBtn").disabled = true;
+      setOrbState("think", "Transcribing with Gemini…");
+      try {
+        const result = await api("/api/transcribe", {
+          method: "POST",
+          body: JSON.stringify({
+            audioBase64: await blobToBase64(blob),
+            mimeType: (blob.type || "audio/webm").split(";")[0],
+          }),
+        });
+        await send(result.transcript);
+      } catch (err) {
+        updateReadyStatus();
+        showCaption("err", err.message);
+        if (/api key/i.test(err.message)) openSettings();
+      } finally {
+        $("micBtn").disabled = false;
+      }
+    };
+    recorder.onerror = () => {
+      if (recorder.state !== "inactive") recorder.stop();
+      showCaption("err", "Microphone recording failed. Check your browser microphone permission and try again.");
+    };
+    recorder.start();
+    state.isRecordingRequested = false;
+    setOrbState("listen", "Recording… tap Stop when done. Audio is sent to Gemini for transcription.");
+    state.recordingTimer = setTimeout(() => {
+      if (state.mediaRecorder?.state === "recording") state.mediaRecorder.stop();
+    }, 20000);
+  } catch (err) {
+    state.isRecordingRequested = false;
+    state.mediaRecorder = null;
+    if (state.micStream) state.micStream.getTracks().forEach((track) => track.stop());
+    state.micStream = null;
     setMicUI(false);
     updateReadyStatus();
-    if (e.error !== "aborted" && e.error !== "no-speech") {
-      showCaption("err", `Microphone problem (${e.error}). Please allow microphone access.`);
-    }
-  };
-  rec.onend = () => { state.rec = null; setMicUI(false); updateReadyStatus(); };
-  try { rec.start(); } catch (e) { state.rec = null; setMicUI(false); showCaption("err", `Could not start microphone: ${e.message}`); }
+    const message = err.name === "NotAllowedError"
+      ? "Microphone access is blocked. Allow microphone access for this site, then try again."
+      : `Could not start microphone recording: ${err.message}`;
+    showCaption("err", message);
+  }
+}
+
+function listen() {
+  if (state.mediaRecorder?.state === "recording") {
+    state.mediaRecorder.stop();
+    return;
+  }
+  if (state.isRecordingRequested) return;
+  stopSpeaking();
+  startGeminiRecording();
 }
 
 /* ---------- Chat Flow ---------- */
@@ -1475,7 +1634,7 @@ async function send(rawText, opts = {}) {
 
     state.busy = false;
     $("sendBtn").disabled = false;
-    speak(res.reply);
+    await speak(res.reply);
   } catch (err) {
     state.busy = false;
     $("sendBtn").disabled = false;
@@ -1535,6 +1694,24 @@ async function bootstrap() {
       state.activeMessages = [];
     }
     renderAll();
+    const url = new URL(location.href);
+    const provider = url.searchParams.get("integration");
+    if (provider) {
+      const status = url.searchParams.get("status");
+      const reason = url.searchParams.get("reason");
+      history.replaceState(null, "", url.pathname);
+      openSettings();
+      if (status === "connected") {
+        showCaption("a", `${provider === "google" ? "Google" : "Instagram"} account connected.`);
+      } else {
+        const detail = reason === "account"
+          ? " Connect an Instagram Creator/Business account to a Facebook Page and retry."
+          : reason === "denied"
+            ? " Authorization was declined."
+            : " Check provider credentials and OAuth redirect settings.";
+        showCaption("err", `Could not connect ${provider}.${detail}`);
+      }
+    }
   } catch (err) {
     updateSystemPill(false);
     setOrbState("", "Offline or unauthorized");
@@ -1551,10 +1728,10 @@ function openSettings() {
   const s = state.settings;
   $("key").value = "";
   $("keyStatus").textContent = s.hasApiKey ? `(${s.apiKeySource}: ${s.apiKeyPreview})` : "(not set)";
-  $("model").value = s.model || "gemini-3.8-flash";
+  $("model").value = s.model || "gemini-3.5-flash-lite";
   $("lang").value = s.lang || "en-IN";
   $("voiceEngine").value = s.voiceEngine || "gemini-tts";
-  $("ttsModel").value = s.ttsModel || "gemini-3.8-flash-tts";
+  $("ttsModel").value = s.ttsModel || "gemini-3.8-flash-lite-tts";
   $("ttsVoice").value = s.ttsVoice || "Charon";
   $("ttsStyle").value = s.ttsStyle || "calm, confident, articulate personal AI assistant";
   $("voiceDesignMsg").textContent = "";
@@ -1567,6 +1744,61 @@ function openSettings() {
   $("apiTokenIn").value = state.apiToken || "";
   $("memOn").checked = Boolean(s.memOn);
   $("dlg").showModal();
+  loadIntegrationStatus();
+}
+
+async function loadIntegrationStatus() {
+  const googleStatus = $("googleConnectStatus");
+  const instagramStatus = $("instagramConnectStatus");
+  if (state.standalone) {
+    googleStatus.textContent = "Account connections require the ULTRON server; run npm start.";
+    instagramStatus.textContent = "Account connections require the ULTRON server; run npm start.";
+    $("googleConnectBtn").disabled = true;
+    $("instagramConnectBtn").disabled = true;
+    $("googleDisconnectBtn").hidden = true;
+    $("instagramDisconnectBtn").hidden = true;
+    return;
+  }
+  try {
+    const status = await api("/api/integrations");
+    state.integrations = status;
+    for (const provider of ["google", "instagram"]) {
+      const item = status[provider];
+      const statusEl = $(`${provider}ConnectStatus`);
+      const connectBtn = $(`${provider}ConnectBtn`);
+      const disconnectBtn = $(`${provider}DisconnectBtn`);
+      statusEl.textContent = item.connected
+        ? `Connected${item.account ? ` as ${item.account}` : ""}. Read-only analysis is enabled.`
+        : item.error || item.setupMessage || "Not connected.";
+      connectBtn.disabled = !item.configured || item.connected;
+      disconnectBtn.hidden = !item.connected;
+    }
+  } catch (error) {
+    googleStatus.textContent = error.message;
+    instagramStatus.textContent = error.message;
+  }
+}
+
+async function connectAccount(provider) {
+  try {
+    const { authorizationUrl } = await api(`/api/integrations/${provider}/connect`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    location.assign(authorizationUrl);
+  } catch (error) {
+    showCaption("err", error.message);
+  }
+}
+
+async function disconnectAccount(provider) {
+  if (!confirm(`Remove ULTRON's saved ${provider === "google" ? "Google" : "Instagram"} connection?`)) return;
+  try {
+    await api(`/api/integrations/${provider}`, { method: "DELETE" });
+    await loadIntegrationStatus();
+  } catch (error) {
+    showCaption("err", error.message);
+  }
 }
 
 function openApiModal() {
@@ -1663,6 +1895,10 @@ $("noteAdd").onclick = async () => {
 };
 
 $("setBtn").onclick = openSettings;
+$("googleConnectBtn").onclick = () => connectAccount("google");
+$("instagramConnectBtn").onclick = () => connectAccount("instagram");
+$("googleDisconnectBtn").onclick = () => disconnectAccount("google");
+$("instagramDisconnectBtn").onclick = () => disconnectAccount("instagram");
 $("dlgClose").onclick = () => $("dlg").close();
 $("cancelDlg").onclick = () => $("dlg").close();
 $("apiBtn").onclick = openApiModal;
@@ -1676,13 +1912,13 @@ $("testVoiceBtn").onclick = async () => {
     const keyVal = $("key").value.trim();
     if (keyVal) state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ apiKey: keyVal }) });
     state.settings.voiceEngine = $("voiceEngine").value;
-    await speak("Hello. ULTRON studio voice is online and ready to assist you.", {
+    const played = await speak("Hello. ULTRON studio voice is online and ready to assist you.", {
       force: true,
       voice: $("ttsVoice").value.trim() || "Charon",
       style: $("ttsStyle").value.trim() || "calm, confident, articulate personal AI assistant",
-      model: $("ttsModel").value || "gemini-3.8-flash-tts",
+      model: $("ttsModel").value || "gemini-3.8-flash-lite-tts",
     });
-    msg.textContent = "Sample played.";
+    msg.textContent = played ? "Sample played." : "Playback failed; see the alert for details.";
   } catch (e) { msg.textContent = e.message; }
 };
 
@@ -1716,7 +1952,7 @@ $("designVoiceBtn").onclick = async () => {
 
 $("save").onclick = async () => {
   const payload = {
-    model: $("model").value.trim() || "gemini-3.8-flash",
+    model: $("model").value.trim() || "gemini-3.5-flash-lite",
     lang: $("lang").value,
     voiceEngine: $("voiceEngine").value,
     ttsModel: $("ttsModel").value,
